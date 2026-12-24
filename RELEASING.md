@@ -48,6 +48,11 @@ full CI matrix on the final PR commit.
 
 ## Publishing and verification
 
+Obtain approval for all three channels before pushing a release tag. A `v*`
+tag triggers the GitHub Release job after validation and builds. Its success
+automatically starts npm and crates.io publication in parallel. There is no
+manual gate between those jobs. Registry publication is separate.
+
 After merging the PR, the tag must point to a `master` commit whose version matches
 Cargo and all npm packages. The workflow verifies this before building.
 
@@ -63,6 +68,23 @@ no diagnostics. Do not run a test `install` against personal configurations.
 Before retrying a partial publication, verify each existing version against the original
 release checksums, npm provenance and expected wrapper metadata. Stop on a registry
 lookup failure or mismatch. Never replace a release asset to match a different rebuild.
+For every existing package, record the version, original workflow commit and
+artifact digest. A skipped publish step alone is insufficient.
+
+- Download the original assets into an empty directory. Run `sha256sum -c checksums.txt`
+  and `gh attestation verify FILE --repo MrRefactoring/obsidian-mcp-rs` for each
+  binary. Check the source commit.
+- For each exact npm package version run `npm view NAME@VERSION dist --json` and
+  `npm pack NAME@VERSION --ignore-scripts`. Compare the registry sha512 integrity
+  to `openssl dgst -sha512 -binary ARCHIVE | openssl base64 -A` with the
+  `sha512-` prefix. Check provenance and signatures with `npm audit signatures`
+  in clean installations on matching platforms. Compare each extracted executable
+  with its original release asset. Check the wrapper's built launcher, README,
+  `mcpName` and seven exact optional dependency versions against the tagged build.
+- Compare the downloaded crate SHA-256 with the index checksum. Check its
+  `.cargo_vcs_info.json` commit and source files against the tag. Run
+  `cargo check --locked` in the extracted crate.
+
 After fixing a failure, rerun the failed jobs in the existing workflow. Already
 published versions are skipped. Actions artifacts are retained for one day; if they
 have expired, a rebuild is required.

@@ -2,6 +2,19 @@
 
 ## [0.10.0] - Unreleased
 
+**Migration:** Treat a nonzero install status as a failure. Inspect existing entries
+before replacing them. Scripts that retire the shared server must now explicitly
+request `uninstall --remove-binary` after checking all projects.
+
+For a matching read-only Cursor connection, quit all clients and run
+`npx -y obsidian-mcp-rs@0.10.0 install cursor --no-edit --no-auto-update "/absolute/vault"`.
+To roll back, first clear pending updates using that same command, then run
+`npx -y obsidian-mcp-rs@0.9.0 install cursor --no-edit --no-auto-update "/absolute/vault"`.
+Both examples disable automatic updates for the shared installation. Keep your
+original scope, vaults and permission flags. Do not force a conflict or use the
+old uninstaller for configuration-only removal. Restart and verify a real
+`read_note` call. See [release guidance](RELEASING.md#compatibility-gate-for-0x-releases).
+
 ### Changed
 
 - `list` now reports configured access separately from client recognition and actual tool calls. The new read-only walkthrough uses a sample vault and a linked move preview.
