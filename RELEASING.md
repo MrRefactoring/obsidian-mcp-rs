@@ -20,8 +20,9 @@ Configure the relationship under Settings → Trusted Publisher for `obsidian-mc
 and the seven `@obsidian-mcp-rs/` packages: `darwin-arm64`, `darwin-x64`,
 `linux-arm64`, `linux-x64`, `linux-x64-musl`, `win32-arm64`, and `win32-x64`.
 
-The workflow grants the npm job `id-token: write` and installs npm CLI 11 under
-Node.js 22. See the [npm documentation](https://docs.npmjs.com/trusted-publishers/)
+The workflow grants the npm job `id-token: write` and installs npm CLI 12.2.3 under
+the latest Node.js 22 patch (22.22.2 or newer). The installed npm wrapper still
+supports Node.js 22.0.0. See the [npm documentation](https://docs.npmjs.com/trusted-publishers/)
 for setup and CLI requirements.
 
 A new relationship expires unless the first successful publication happens within two

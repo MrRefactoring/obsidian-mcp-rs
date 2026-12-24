@@ -145,7 +145,7 @@ The background check is a detached thread started *before* the MCP handshake (a 
 ## Conventions worth knowing
 
 - Use `git mv` to rename/move files — preserves history.
-- YAML is parsed with `noyalib 0.0.62`. The shared configuration in `src/yaml.rs` preserves serde-yaml scalar resolution and rejects duplicate keys. `frontmatter::extract_tags` reads only `tags:`; invalid YAML returns an empty list without line-by-line recovery. `find_closing_fm` independently finds the block boundaries. `serde_yaml_ng` and `unsafe-libyaml` are absent from the dependency tree.
+- YAML is parsed with `noyalib 0.0.65`. The shared configuration in `src/yaml.rs` preserves serde-yaml scalar resolution and rejects duplicate keys. `frontmatter::extract_tags` reads only `tags:`; invalid YAML returns an empty list without line-by-line recovery. `find_closing_fm` independently finds the block boundaries. `serde_yaml_ng` and `unsafe-libyaml` are absent from the dependency tree.
 - The closing-frontmatter marker is detected by `find_closing_fm`, which requires `---` to stand alone on a line. Use this helper anywhere you previously would have written `s.find("\n---")`.
 - **A `///` on anything that derives `JsonSchema` is shipped to the model.** `schemars` promotes rustdoc into the tool's `inputSchema` or `outputSchema`. Keep model-facing descriptions short and actionable. Measure `tools/list` after schema changes.
 - **Never round-trip a file you were only asked to change one key in.** This applies to *user files of every kind*, not just notes:

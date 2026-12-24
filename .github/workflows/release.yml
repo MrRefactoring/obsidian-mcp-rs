@@ -114,11 +114,11 @@ jobs:
 
       - name: Build (native)
         if: "!matrix.use_cross"
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --locked --release --target ${{ matrix.target }}
 
       - name: Build (cross)
         if: matrix.use_cross
-        run: cross build --release --target ${{ matrix.target }}
+        run: cross build --locked --release --target ${{ matrix.target }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -195,7 +195,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install npm with trusted publishing support
-        run: npm install --global npm@11
+        run: npm install --global npm@12.2.3
 
       - name: Download all artifacts
         uses: actions/download-artifact@v8

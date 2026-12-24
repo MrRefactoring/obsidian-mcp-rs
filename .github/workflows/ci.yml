@@ -21,9 +21,9 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
-      - run: cargo clippy -- -D warnings
+      - run: cargo clippy --locked -- -D warnings
       # Check the optional `http` feature with Clippy as well as in tests.
-      - run: cargo clippy --features http --all-targets -- -D warnings
+      - run: cargo clippy --locked --features http --all-targets -- -D warnings
 
   test:
     name: Test (${{ matrix.os }})
@@ -70,7 +70,7 @@ jobs:
         run: cargo test --locked --features http
       - name: Compile benchmarks (no run)
         if: matrix.os == 'ubuntu-latest'
-        run: cargo bench --no-run
+        run: cargo bench --locked --no-run
 
   # Use one "Test" status check for all operating systems in branch protection.
   test-gate:
@@ -101,7 +101,7 @@ jobs:
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
       - name: Rust – collect lcov
-        run: cargo llvm-cov --lcov --output-path lcov-rust.info
+        run: cargo llvm-cov --locked --lcov --output-path lcov-rust.info
 
       # ── TypeScript coverage ────────────────────────────────────────────────
       - uses: actions/setup-node@v7
