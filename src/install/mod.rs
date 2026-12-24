@@ -24,6 +24,7 @@ pub fn read_client_launch(client: &ClientKind, global: bool) -> Result<(PathBuf,
     let [target] = targets.as_slice() else {
         bail!("Choose one configured MCP client and scope");
     };
+    clients::validate_target(target)?;
     let launch = writer::read_launch(&target.config_path, &target.format).with_context(|| {
         format!(
             "Cannot read the Obsidian MCP connection in {}",
@@ -125,6 +126,9 @@ pub fn run_install(args: InstallArgs) -> Result<()> {
             let targets = resolve_targets(kind, args.global);
             if targets.is_empty() {
                 bail!("No config path found for this client on your system.");
+            }
+            for target in &targets {
+                clients::validate_target(target)?;
             }
             let launch = prepare_launch(
                 &vaults,
@@ -240,6 +244,10 @@ pub fn run_list() -> Result<()> {
     let name_w = targets.iter().map(|t| t.name.len()).max().unwrap_or(20);
 
     for t in &targets {
+        if let Err(error) = clients::validate_target(t) {
+            println!("  ! {} — {error}", t.name);
+            continue;
+        }
         let status = check_status(&t.config_path, &t.format);
         let (icon, label, path_hint) = match (&status, t.is_local) {
             (InstallStatus::Installed { command }, _)
@@ -503,6 +511,9 @@ fn interactive_install(
         println!();
     }
 
+    for &i in &chosen {
+        clients::validate_target(&targets[i])?;
+    }
     let launch = prepare_launch(&vaults, no_edit, write_folders, dry_run, consent)?;
     let mut wrote_any = false;
     for &i in &chosen {
@@ -756,6 +767,7 @@ fn install_one(
 fn uninstall_one(target: &InstallTarget, dry_run: bool, force: bool) -> Result<()> {
     let pd = display_path(&target.config_path);
 
+    clients::validate_target(target)?;
     if !force && !dry_run && console::user_attended() {
         let ok = Confirm::with_theme(&ColorfulTheme::default())
             .with_prompt(format!(

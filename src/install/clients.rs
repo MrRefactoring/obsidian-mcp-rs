@@ -42,7 +42,7 @@ pub enum ClientKind {
     /// Amp coding assistant (local .amp/settings.json or global ~/.config/amp/settings.json)
     #[value(name = "amp")]
     Amp,
-    /// opencode (local .opencode.json or global ~/.opencode.json)
+    /// opencode (project or user opencode.json or opencode.jsonc)
     #[value(name = "opencode")]
     OpenCode,
     /// Codex CLI (local .codex/config.toml or global ~/.codex/config.toml)
@@ -360,28 +360,14 @@ pub fn all_targets() -> Vec<InstallTarget> {
         });
     }
 
-    // ── opencode – local (.opencode.json in CWD) ──────────────────────────────
-    out.push(InstallTarget {
-        kind: ClientKind::OpenCode,
-        name: "opencode – local (.opencode.json)".into(),
-        config_path: std::env::current_dir()
-            .unwrap_or_default()
-            .join(".opencode.json"),
-        format: ConfigFormat::OpenCode,
-        detected: true,
-        is_local: true,
-    });
+    // ── opencode – local (project configuration) ──────────────────────────────
+    if let Ok(dir) = std::env::current_dir() {
+        out.push(opencode_target(dir, true));
+    }
 
-    // ── opencode – global (~/.opencode.json) ──────────────────────────────────
-    if let Some(path) = opencode_global_config_path() {
-        out.push(InstallTarget {
-            kind: ClientKind::OpenCode,
-            name: "opencode – global (~/.opencode.json)".into(),
-            config_path: path.clone(),
-            format: ConfigFormat::OpenCode,
-            detected: path.exists(),
-            is_local: false,
-        });
+    // ── opencode – global (user configuration) ──────────────────────────────────
+    if let Some(dir) = opencode_global_dir() {
+        out.push(opencode_target(dir, false));
     }
 
     // ── Codex CLI – local (.codex/config.toml in CWD) ─────────────────────────
@@ -508,8 +494,75 @@ pub fn amp_global_config_path() -> Option<PathBuf> {
     return dirs::config_dir().map(|c| c.join("amp/settings.json"));
 }
 
+fn opencode_global_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .or_else(|| dirs::home_dir().map(|h| h.join(".config")))
+        .map(|dir| dir.join("opencode"))
+}
+
 pub fn opencode_global_config_path() -> Option<PathBuf> {
-    dirs::home_dir().map(|h| h.join(".opencode.json"))
+    opencode_global_dir().and_then(|dir| opencode_path(&dir, false).ok())
+}
+
+fn opencode_target(dir: PathBuf, is_local: bool) -> InstallTarget {
+    let path = opencode_path(&dir, is_local).unwrap_or_else(|_| dir.join("opencode.json"));
+    InstallTarget {
+        kind: ClientKind::OpenCode,
+        name: if is_local {
+            "OpenCode – local"
+        } else {
+            "OpenCode – global"
+        }
+        .into(),
+        detected: is_local || path.exists(),
+        config_path: path,
+        format: ConfigFormat::OpenCode,
+        is_local,
+    }
+}
+
+pub(super) fn validate_target(target: &InstallTarget) -> anyhow::Result<()> {
+    if target.kind == ClientKind::OpenCode {
+        let dir = if target.is_local {
+            std::env::current_dir()?
+        } else {
+            opencode_global_dir().ok_or_else(|| anyhow::anyhow!("No OpenCode config directory"))?
+        };
+        anyhow::ensure!(
+            opencode_path(&dir, target.is_local)? == target.config_path,
+            "OpenCode configuration changed. Check opencode debug config and retry."
+        );
+    }
+    Ok(())
+}
+
+fn opencode_path(dir: &std::path::Path, local: bool) -> anyhow::Result<PathBuf> {
+    let mut files = vec![dir.join("opencode.json"), dir.join("opencode.jsonc")];
+    if local {
+        files.push(dir.join(".opencode/opencode.json"));
+        files.push(dir.join(".opencode/opencode.jsonc"));
+    }
+    let mut existing = Vec::new();
+    let mut owners = Vec::new();
+    for file in files {
+        if file.try_exists()? {
+            if super::writer::opencode_has_entry(&file)? {
+                owners.push(file.clone());
+            }
+            existing.push(file);
+        }
+    }
+    if existing.is_empty() {
+        return Ok(dir.join("opencode.json"));
+    }
+    if existing.len() == 1 || owners.len() == 1 {
+        return Ok(owners.pop().unwrap_or_else(|| existing.remove(0)));
+    }
+    anyhow::bail!(
+        "Ambiguous OpenCode configuration in {existing:?}. Check opencode debug config and keep one target for mcp.obsidian."
+    )
 }
 
 pub fn codex_global_config_path() -> Option<PathBuf> {

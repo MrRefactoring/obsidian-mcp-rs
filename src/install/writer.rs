@@ -161,6 +161,31 @@ fn parse_jsonc(path: &Path, text: &str) -> Result<CstRootNode> {
         .with_context(|| format!("Cannot parse {}", path.display()))
 }
 
+pub(super) fn opencode_has_entry(path: &Path) -> Result<bool> {
+    let root = parse_jsonc(path, &read_to_string(path)?)?;
+    let mut object = root
+        .object_value()
+        .with_context(|| format!("Expected an object in {}", path.display()))?;
+    for key in ["mcp", "obsidian"] {
+        let mut props = object
+            .properties()
+            .into_iter()
+            .filter(|prop| prop.decoded_name().as_deref() == Some(key));
+        let Some(prop) = props.next() else {
+            return Ok(false);
+        };
+        anyhow::ensure!(
+            props.next().is_none(),
+            "Duplicate {key} in {}",
+            path.display()
+        );
+        object = prop
+            .object_value()
+            .with_context(|| format!("Expected an object for {key} in {}", path.display()))?;
+    }
+    Ok(true)
+}
+
 fn read_to_string(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).with_context(|| format!("Cannot read {}", path.display()))
 }
