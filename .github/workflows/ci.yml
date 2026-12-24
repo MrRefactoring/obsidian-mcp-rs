@@ -121,7 +121,6 @@ jobs:
           files: lcov-rust.info
           flags: rust
           token: ${{ secrets.CODECOV_TOKEN }}
-          comment: false
 
       - name: Upload TypeScript coverage
         uses: codecov/codecov-action@v7
@@ -129,7 +128,6 @@ jobs:
           files: npm/obsidian-mcp-rs/coverage/lcov.info
           flags: typescript
           token: ${{ secrets.CODECOV_TOKEN }}
-          comment: true
 
   check-targets:
     name: Check (${{ matrix.target }})
