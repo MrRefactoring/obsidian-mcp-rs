@@ -162,11 +162,18 @@ fn parse_jsonc(path: &Path, text: &str) -> Result<CstRootNode> {
 }
 
 pub(super) fn opencode_has_entry(path: &Path) -> Result<bool> {
-    let root = parse_jsonc(path, &read_to_string(path)?)?;
+    json_has_entry(
+        path,
+        &parse_jsonc(path, &read_to_string(path)?)?,
+        &["mcp", "obsidian"],
+    )
+}
+
+fn json_has_entry(path: &Path, root: &CstRootNode, keys: &[&str]) -> Result<bool> {
     let mut object = root
         .object_value()
         .with_context(|| format!("Expected an object in {}", path.display()))?;
-    for key in ["mcp", "obsidian"] {
+    for &key in keys {
         let mut props = object
             .properties()
             .into_iter()
@@ -215,6 +222,7 @@ impl ConfigBackend for JsonBackend {
         let text = read_to_string(path)?;
         let root = CstRootNode::parse(&text, &ParseOptions::default())
             .with_context(|| format!("Invalid JSONC in {}", path.display()))?;
+        json_has_entry(path, &root, self.entry_path)?;
         let mut entry = root
             .object_value()
             .and_then(|object| object.to_serde_value())
@@ -256,8 +264,11 @@ impl ConfigBackend for JsonBackend {
         let Ok(root) = CstRootNode::parse(&text, &ParseOptions::default()) else {
             return InstallStatus::Unparseable;
         };
+        if json_has_entry(path, &root, self.entry_path).is_err() {
+            return InstallStatus::Unparseable;
+        }
         let Some(mut obj) = root.object_value() else {
-            return InstallStatus::NotInstalled;
+            return InstallStatus::Unparseable;
         };
         let (last, parents) = self
             .entry_path
@@ -291,6 +302,7 @@ impl ConfigBackend for JsonBackend {
             "{}\n".to_string()
         };
         let root = parse_jsonc(path, &text)?;
+        json_has_entry(path, &root, self.entry_path)?;
         let (obj, key) = descend(&root, self.entry_path);
 
         let wanted = (self.build)(launch);
@@ -339,6 +351,7 @@ impl ConfigBackend for JsonBackend {
         }
         let text = read_to_string(path)?;
         let root = parse_jsonc(path, &text)?;
+        json_has_entry(path, &root, self.entry_path)?;
         let Some(mut obj) = root.object_value() else {
             return Ok(false);
         };
@@ -453,8 +466,8 @@ impl Launch {
     ///
     /// Both halves matter now: an entry left over from the `npx` era has the
     /// right arguments after the first two and entirely the wrong command.
-    fn matches(&self, command: Option<&str>, args: Option<&[String]>) -> bool {
-        command == Some(self.command.as_str()) && args == Some(self.args.as_slice())
+    fn matches(&self, installed: Result<Launch>) -> bool {
+        installed.is_ok_and(|other| other == *self)
     }
 }
 
@@ -553,11 +566,14 @@ impl ConfigBackend for TomlBackend {
             return InstallStatus::FileNotFound;
         }
         let Ok(content) = std::fs::read_to_string(path) else {
-            return InstallStatus::NotInstalled;
+            return InstallStatus::Unparseable;
         };
         let Ok(doc) = content.parse::<toml_edit::DocumentMut>() else {
-            return InstallStatus::NotInstalled;
+            return InstallStatus::Unparseable;
         };
+        if !valid_servers_table(&doc) {
+            return InstallStatus::Unparseable;
+        }
         if toml_has_obsidian(&doc) {
             InstallStatus::Installed {
                 command: toml_obsidian_command(&doc),
@@ -585,23 +601,18 @@ impl ConfigBackend for TomlBackend {
             toml_edit::DocumentMut::new()
         };
 
+        anyhow::ensure!(
+            valid_servers_table(&doc),
+            "Expected a [mcp_servers] table in {}",
+            path.display()
+        );
         if toml_has_obsidian(&doc) && !force {
             // Every backend encodes the same invocation, so comparing it is what
             // answers "is this the entry you just asked for?" — including
             // whether it carries --no-edit, and whether it still points at the
             // npx command this installer stopped writing.
-            let entry = doc.get("mcp_servers").and_then(|s| s.get("obsidian"));
-            let command = toml_obsidian_command(&doc);
-            let installed = entry
-                .and_then(|o| o.get("args"))
-                .and_then(|a| a.as_array())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|v| v.as_str().map(str::to_string))
-                        .collect::<Vec<_>>()
-                });
             return Ok(WriteOutcome::AlreadyInstalled {
-                differs: !launch.matches(command.as_deref(), installed.as_deref()),
+                differs: !launch.matches(self.read_launch(path)),
             });
         }
         if dry_run {
@@ -649,6 +660,11 @@ impl ConfigBackend for TomlBackend {
             .parse()
             .with_context(|| format!("Invalid TOML in {}", path.display()))?;
 
+        anyhow::ensure!(
+            valid_servers_table(&doc),
+            "Expected a [mcp_servers] table in {}",
+            path.display()
+        );
         let removed = doc
             .get_mut("mcp_servers")
             .and_then(|item| item.as_table_mut())
@@ -660,6 +676,10 @@ impl ConfigBackend for TomlBackend {
         }
         Ok(removed)
     }
+}
+
+fn valid_servers_table(doc: &toml_edit::DocumentMut) -> bool {
+    doc.get("mcp_servers").is_none_or(|item| item.is_table())
 }
 
 fn toml_has_obsidian(doc: &toml_edit::DocumentMut) -> bool {
@@ -715,11 +735,14 @@ impl ConfigBackend for YamlBackend {
             return InstallStatus::FileNotFound;
         }
         let Ok(content) = std::fs::read_to_string(path) else {
-            return InstallStatus::NotInstalled;
+            return InstallStatus::Unparseable;
         };
         let Ok(doc) = crate::yaml::parse::<noyalib::Value>(&content) else {
-            return InstallStatus::NotInstalled;
+            return InstallStatus::Unparseable;
         };
+        if !valid_extensions(&doc) {
+            return InstallStatus::Unparseable;
+        }
         if yaml_has_obsidian(&doc) {
             InstallStatus::Installed {
                 command: yaml_obsidian_command(&doc),
@@ -747,19 +770,14 @@ impl ConfigBackend for YamlBackend {
             .with_context(|| format!("Invalid YAML in {}", path.display()))?;
         let value = doc.as_value();
 
+        anyhow::ensure!(
+            valid_extensions(&value),
+            "Expected an extensions list in {}",
+            path.display()
+        );
         if yaml_has_obsidian(&value) && !force {
-            let entry = yaml_obsidian_entry(&value);
-            let command = yaml_obsidian_command(&value);
-            let installed = entry
-                .and_then(|e| e.get("args"))
-                .and_then(|a| a.as_sequence())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|v| v.as_str().map(str::to_string))
-                        .collect::<Vec<_>>()
-                });
             return Ok(WriteOutcome::AlreadyInstalled {
-                differs: !launch.matches(command.as_deref(), installed.as_deref()),
+                differs: !launch.matches(self.read_launch(path)),
             });
         }
         let positions = yaml_obsidian_positions(&value);
@@ -811,6 +829,11 @@ impl ConfigBackend for YamlBackend {
             .with_context(|| format!("Cannot read {}", path.display()))?;
         let mut doc = crate::yaml::document(&content)
             .with_context(|| format!("Invalid YAML in {}", path.display()))?;
+        anyhow::ensure!(
+            valid_extensions(&doc.as_value()),
+            "Expected an extensions list in {}",
+            path.display()
+        );
         let positions = yaml_obsidian_positions(&doc.as_value());
         let removed = !positions.is_empty();
 
@@ -822,6 +845,13 @@ impl ConfigBackend for YamlBackend {
         }
         Ok(removed)
     }
+}
+
+fn valid_extensions(doc: &noyalib::Value) -> bool {
+    (doc.is_mapping() || doc.is_null())
+        && doc
+            .get("extensions")
+            .is_none_or(|value| value.is_sequence())
 }
 
 fn yaml_has_obsidian(doc: &noyalib::Value) -> bool {
@@ -1618,6 +1648,53 @@ mod tests {
                 assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
                 assert!(!path.with_extension("yaml.bak").exists());
             }
+        }
+    }
+
+    #[test]
+    fn invalid_or_ambiguous_containers_are_never_overwritten() {
+        for (format, text) in [
+            (ConfigFormat::VSCode, r#"{"servers":["other"]}"#),
+            (
+                ConfigFormat::Standard,
+                r#"{"mcpServers":{},"mcpServers":{}}"#,
+            ),
+            (
+                ConfigFormat::Codex,
+                "mcp_servers = {other = {command = 'custom'}}",
+            ),
+            (ConfigFormat::Codex, "[broken"),
+            (ConfigFormat::Goose, "[broken"),
+            (ConfigFormat::Goose, "extensions: {custom: xyz}"),
+        ] {
+            let (_dir, path) = temp_cfg(text);
+            let wanted = launch(&[PathBuf::from("/vault")], true);
+            assert_eq!(check_status(&path, &format), InstallStatus::Unparseable);
+            for dry in [true, false] {
+                assert!(write_entry(&path, &format, &wanted, dry, true).is_err());
+                assert!(remove_entry(&path, &format, dry).is_err());
+            }
+            assert_eq!(std::fs::read_to_string(path).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn disabled_connections_do_not_match_a_requested_install() {
+        for format in [ConfigFormat::Codex, ConfigFormat::Goose] {
+            let (_dir, path) = temp_cfg(empty_for(&format));
+            let wanted = launch(&[PathBuf::from("/vault")], true);
+            write_entry(&path, &format, &wanted, false, false).unwrap();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let disabled = if format == ConfigFormat::Codex {
+                format!("{text}\nenabled = false\n")
+            } else {
+                text.replace("true", "false")
+            };
+            std::fs::write(&path, disabled).unwrap();
+            assert!(matches!(
+                write_entry(&path, &format, &wanted, true, false).unwrap(),
+                WriteOutcome::AlreadyInstalled { differs: true }
+            ));
         }
     }
 }
