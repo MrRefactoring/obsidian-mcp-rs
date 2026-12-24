@@ -725,6 +725,7 @@ fn a_release_staged_by_an_earlier_run_is_installed_at_the_next_start() {
     let it = install_into_a_temporary_home();
     let pending = PathBuf::from(format!("{}.pending", it.exe.display()));
     std::fs::write(&pending, &body).unwrap();
+    std::fs::write(pending.with_extension("pending.sha256"), sha256_hex(&body)).unwrap();
     std::fs::set_permissions(&pending, std::fs::Permissions::from_mode(0o755)).unwrap();
 
     let vault = tempfile::tempdir().unwrap();
@@ -745,7 +746,9 @@ fn opting_out_discards_a_staged_release_before_it_can_replace_the_server() {
     let it = install_into_a_temporary_home();
     let pending = PathBuf::from(format!("{}.pending", it.exe.display()));
     let before = std::fs::read(&it.exe).unwrap();
-    std::fs::write(&pending, replacement_binary()).unwrap();
+    let body = replacement_binary();
+    std::fs::write(&pending, &body).unwrap();
+    std::fs::write(pending.with_extension("pending.sha256"), sha256_hex(&body)).unwrap();
     std::fs::set_permissions(&pending, std::fs::Permissions::from_mode(0o755)).unwrap();
     let marker = data_local(&it.home).join("obsidian-mcp-rs/no-auto-update");
     std::fs::write(&marker, b"").unwrap();
@@ -763,4 +766,41 @@ fn opting_out_discards_a_staged_release_before_it_can_replace_the_server() {
     std::fs::remove_file(marker).unwrap();
     stop(start());
     assert!(std::fs::read(&it.exe).unwrap() == before);
+}
+
+#[cfg(all(unix, not(feature = "http")))]
+#[test]
+fn incomplete_or_corrupt_staging_never_replaces_the_installed_server() {
+    let it = install_into_a_temporary_home();
+    let before = std::fs::read(&it.exe).unwrap();
+    let pending = it.exe.with_extension("pending");
+    let digest = pending.with_extension("pending.sha256");
+    let vault = tempfile::tempdir().unwrap();
+    for verified in [false, true] {
+        if verified {
+            std::fs::write(&digest, sha256_hex(b"complete")).unwrap();
+        }
+        std::fs::write(&pending, b"partial").unwrap();
+        stop(spawn_server(&it, "http://127.0.0.1:1", vault.path()));
+        assert!(!pending.exists() && !digest.exists());
+        assert!(std::fs::read(&it.exe).unwrap() == before);
+    }
+}
+
+#[cfg(all(unix, not(feature = "http")))]
+#[test]
+fn explicit_update_cancels_stale_staging_but_check_preserves_it() {
+    let it = install_into_a_temporary_home();
+    let pending = it.exe.with_extension("pending");
+    std::fs::write(&pending, b"stale").unwrap();
+    let tag = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let base = feed(&tag, "2020-01-01T00:00:00Z", b"unused");
+    assert!(
+        update(&it.exe, Some(&it.home), &base, &["--check"])
+            .status
+            .success()
+    );
+    assert!(pending.is_file());
+    assert!(update(&it.exe, Some(&it.home), &base, &[]).status.success());
+    assert!(!pending.exists());
 }

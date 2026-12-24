@@ -204,14 +204,18 @@ pub fn install_pending() {
         let _ = discard_pending(&dest);
         return;
     }
-    if !pending.exists() {
+    let valid = std::fs::read_to_string(pending_checksum(&dest)).is_ok_and(|expected| {
+        std::fs::read(&pending).is_ok_and(|bytes| sha256_hex(&bytes) == expected)
+    });
+    if !valid {
+        let _ = discard_pending(&dest);
         return;
     }
     match self_replace::self_replace(&pending) {
         Ok(()) => tracing::info!("installed the release staged by an earlier run"),
         Err(e) => tracing::debug!(error = %e, "could not install the staged release"),
     }
-    let _ = std::fs::remove_file(&pending);
+    let _ = discard_pending(&dest);
 }
 
 pub fn run(args: UpdateArgs) -> Result<()> {
@@ -246,6 +250,11 @@ pub fn run(args: UpdateArgs) -> Result<()> {
 
     match forced(decide(current, &release, Utc::now()), args.force) {
         Decision::UpToDate => {
+            if !args.check {
+                let _guard =
+                    update_guard().context("Cannot lock the installed server for update")?;
+                discard_pending(&dest)?;
+            }
             println!(
                 "  {} {} is the current release",
                 style("✓").green().bold(),
@@ -356,7 +365,8 @@ fn apply(source: &Source, release: &Release, to: Version, dest: &Path, swap: Swa
 
     if swap == Swap::AtNextStart && cfg!(windows) {
         let pending = pending_path(dest);
-        let _ = std::fs::remove_file(&pending);
+        discard_pending(dest)?;
+        std::fs::write(pending_checksum(dest), &want)?;
         return std::fs::rename(&staged, &pending)
             .with_context(|| format!("could not stage {}", pending.display()));
     }
@@ -423,13 +433,20 @@ fn download_path(dest: &Path) -> PathBuf {
 }
 
 pub(crate) fn discard_pending(dest: &Path) -> Result<()> {
-    let path = pending_path(dest);
-    match std::fs::remove_file(&path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(e).with_context(|| format!("Cannot discard staged update {}", path.display()))
+    for path in [pending_path(dest), pending_checksum(dest)] {
+        match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(e)
+                    .with_context(|| format!("Cannot discard staged update {}", path.display()));
+            }
+            _ => (),
         }
-        _ => Ok(()),
     }
+    Ok(())
+}
+
+fn pending_checksum(dest: &Path) -> PathBuf {
+    pending_path(dest).with_extension("pending.sha256")
 }
 
 fn pending_path(dest: &Path) -> PathBuf {
