@@ -24,6 +24,7 @@ pub fn read_client_launch(client: &ClientKind, global: bool) -> Result<(PathBuf,
     let [target] = targets.as_slice() else {
         bail!("Choose one configured MCP client and scope");
     };
+    clients::validate_target(target)?;
     let launch = writer::read_launch(&target.config_path, &target.format).with_context(|| {
         format!(
             "Cannot read the Obsidian MCP connection in {}",
@@ -85,10 +86,10 @@ pub struct InstallArgs {
 
 #[derive(Debug, clap::Args)]
 pub struct UninstallArgs {
-    /// Target client. Omit to run the interactive wizard.
+    /// Target client. Omit for the wizard, or for cleanup alone with --remove-binary.
     pub client: Option<ClientKind>,
 
-    /// Target global config (for claude-code / cursor)
+    /// Target the global configuration
     #[arg(long, short = 'g')]
     pub global: bool,
 
@@ -99,9 +100,77 @@ pub struct UninstallArgs {
     /// Remove without a confirmation prompt
     #[arg(long)]
     pub force: bool,
+
+    #[arg(
+        long,
+        help = "Also delete the shared server and update preference. Other projects may still need it. Without this flag both are kept, even with --force."
+    )]
+    pub remove_binary: bool,
 }
 
 // ── Public entry points ───────────────────────────────────────────────────────
+
+fn legacy_path(target: &InstallTarget) -> Option<PathBuf> {
+    if target.kind != ClientKind::OpenCode {
+        return None;
+    }
+    let dir = if target.is_local {
+        std::env::current_dir().ok()?
+    } else {
+        dirs::home_dir()?
+    };
+    Some(dir.join(".opencode.json"))
+}
+
+fn report_legacy(target: &InstallTarget) -> bool {
+    let Some(path) = legacy_path(target) else {
+        return false;
+    };
+    if matches!(
+        check_status(&path, &target.format),
+        InstallStatus::NotInstalled | InstallStatus::FileNotFound
+    ) {
+        return false;
+    }
+    eprintln!(
+        "Legacy OpenCode file {} left untouched. Review permissions and reinstall explicitly in {}.",
+        display_path(&path),
+        display_path(&target.config_path)
+    );
+    true
+}
+
+fn validate_install(
+    target: &InstallTarget,
+    no_edit: bool,
+    folders: &[String],
+    force: bool,
+) -> Result<()> {
+    clients::validate_target(target)?;
+    if report_legacy(target)
+        && !no_edit
+        && folders.is_empty()
+        && !force
+        && !matches!(
+            check_status(&target.config_path, &target.format),
+            InstallStatus::Installed { .. }
+        )
+    {
+        bail!(
+            "Choose --no-edit, --write-folder or explicitly allow unrestricted writes with --force."
+        );
+    }
+    Ok(())
+}
+
+fn installation_guard(dry_run: bool) -> Result<Option<std::fs::File>> {
+    if dry_run {
+        return Ok(None);
+    }
+    Ok(Some(update::update_guard().context(
+        "Cannot lock the shared server. Check your cache directory.",
+    )?))
+}
 
 pub fn run_install(args: InstallArgs) -> Result<()> {
     match &args.client {
@@ -126,33 +195,28 @@ pub fn run_install(args: InstallArgs) -> Result<()> {
             if targets.is_empty() {
                 bail!("No config path found for this client on your system.");
             }
-            let launch = prepare_launch(
+            install_selected(
+                targets.iter(),
+                args.force,
                 &vaults,
                 args.no_edit,
                 &args.write_folders,
                 args.dry_run,
                 args.consent(),
-            )?;
-            let mut wrote_any = false;
-            for target in &targets {
-                wrote_any |= install_one(target, &launch, args.dry_run, args.force)?;
-            }
-            // Telling the user to restart when we changed nothing is how someone
-            // re-running with --no-edit came away believing they were read-only.
-            if wrote_any {
-                println!();
-                println!(
-                    "{} Restart your AI client(s) for changes to take effect.",
-                    style("→").cyan()
-                );
-            }
-            Ok(())
+            )
         }
     }
 }
 
 pub fn run_uninstall(args: UninstallArgs) -> Result<()> {
+    if args.remove_binary {
+        eprintln!(
+            "Warning: connections in other projects cannot be detected and may stop working. Check them before removing the shared binary."
+        );
+    }
+    let _guard = installation_guard(args.dry_run)?;
     match &args.client {
+        None if args.remove_binary => remove_binary_if_unused(args.dry_run, &[]),
         None => interactive_uninstall(args.dry_run, args.force),
         Some(kind) => {
             let targets = resolve_targets(kind, args.global);
@@ -160,9 +224,13 @@ pub fn run_uninstall(args: UninstallArgs) -> Result<()> {
                 bail!("No config path found for this client on your system.");
             }
             for target in &targets {
-                uninstall_one(target, args.dry_run, args.force)?;
+                if !uninstall_one(target, args.dry_run, args.force)? {
+                    return Ok(());
+                }
             }
-            remove_binary_if_unused(args.dry_run)?;
+            if args.remove_binary {
+                remove_binary_if_unused(args.dry_run, &targets)?;
+            }
             Ok(())
         }
     }
@@ -181,7 +249,9 @@ fn points_at_installed_server(command: Option<&str>) -> bool {
     let Some(stable) = binary::stable_path() else {
         return true;
     };
-    command.is_some_and(|cmd| Path::new(cmd) == stable)
+    command.is_some_and(|cmd| {
+        Path::new(cmd) == stable || binary::is_same_file(Path::new(cmd), &stable)
+    })
 }
 
 /// Delete the installed server once no client config still points at it.
@@ -191,16 +261,49 @@ fn points_at_installed_server(command: Option<&str>) -> bool {
 /// an uninstalled one. An entry that runs something else is not such a client:
 /// it never referenced this copy, so keeping the copy for its sake preserves a
 /// file nothing will ever launch.
-fn remove_binary_if_unused(dry_run: bool) -> Result<()> {
-    let still_used = all_targets().iter().any(|t| {
-        matches!(
-            check_status(&t.config_path, &t.format),
-            InstallStatus::Installed { command } if points_at_installed_server(command.as_deref())
-        )
-    });
-    if still_used {
-        return Ok(());
+fn remove_binary_if_unused(dry_run: bool, selected: &[InstallTarget]) -> Result<()> {
+    let stable = binary::stable_path().context("Cannot locate shared server")?;
+    let command = stable.to_string_lossy();
+    for target in all_targets() {
+        clients::validate_target(&target)?;
+        for path in clients::cleanup_paths(&target)?
+            .into_iter()
+            .chain(legacy_path(&target))
+        {
+            if !path.try_exists()? {
+                continue;
+            }
+            let removing = dry_run
+                && selected
+                    .iter()
+                    .any(|t| t.config_path == path || binary::is_same_file(&t.config_path, &path));
+            let status = check_status(&path, &target.format);
+            let uses_server = match status {
+                InstallStatus::Installed { command } => {
+                    command.is_none() || points_at_installed_server(command.as_deref())
+                }
+                InstallStatus::Unparseable => bail!(
+                    "Cannot check {}. Keeping the shared binary.",
+                    display_path(&path)
+                ),
+                _ => false,
+            };
+            let mut text = std::fs::read_to_string(&path)?.replace("\\\\", "\\");
+            if removing && uses_server {
+                text = text.replacen(command.as_ref(), "", 1);
+            }
+            if (uses_server && !removing) || text.contains(command.as_ref()) {
+                bail!(
+                    "{} may still use the shared binary. Remove its connection first.",
+                    display_path(&path)
+                );
+            }
+        }
     }
+    println!(
+        "  {} the shared server and its auto-update preference",
+        if dry_run { "Would remove" } else { "Removing" }
+    );
     if dry_run {
         if let Some(path) = binary::stable_path().filter(|p| p.exists()) {
             println!(
@@ -211,8 +314,12 @@ fn remove_binary_if_unused(dry_run: bool) -> Result<()> {
         }
         return Ok(());
     }
-    if let Some(removed) = binary::uninstall()? {
-        update::forget_consent();
+    if let Some(path) = binary::stable_path() {
+        update::discard_pending(&path)?;
+    }
+    let removed = binary::uninstall()?;
+    update::set_consent(true)?;
+    if let Some(removed) = removed {
         println!(
             "  {} removed the server at {}",
             style("✓").green(),
@@ -231,6 +338,34 @@ fn command_label(command: &str) -> String {
         .map_or_else(|| command.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
+fn configured_access(target: &InstallTarget) -> String {
+    let scope = if target.is_local { "project" } else { "user" };
+    let launch = match writer::read_launch(&target.config_path, &target.format) {
+        Ok(launch) => launch,
+        Err(error) => return format!("{scope}, access unknown — {error}"),
+    };
+    let mut args = launch.args.as_slice();
+    let mut access = "read/write";
+    if let [flag, rest @ ..] = args
+        && flag == "--no-edit"
+    {
+        args = rest;
+        access = "read-only";
+    }
+    while let [flag, rule, rest @ ..] = args
+        && flag == "--write-folder"
+        && rule.contains('=')
+        && access != "read-only"
+    {
+        args = rest;
+        access = "folder-limited writes";
+    }
+    if args.is_empty() || args.iter().any(|arg| !Path::new(arg).is_absolute()) {
+        access = "access unknown — check server arguments";
+    }
+    format!("{scope}, {access}")
+}
+
 pub fn run_list() -> Result<()> {
     let targets = all_targets();
     println!();
@@ -240,6 +375,11 @@ pub fn run_list() -> Result<()> {
     let name_w = targets.iter().map(|t| t.name.len()).max().unwrap_or(20);
 
     for t in &targets {
+        report_legacy(t);
+        if let Err(error) = clients::validate_target(t) {
+            println!("  ! {} — {error}", t.name);
+            continue;
+        }
         let status = check_status(&t.config_path, &t.format);
         let (icon, label, path_hint) = match (&status, t.is_local) {
             (InstallStatus::Installed { command }, _)
@@ -247,8 +387,12 @@ pub fn run_list() -> Result<()> {
             {
                 (
                     style("✓").green().bold().to_string(),
-                    style("installed").green().to_string(),
-                    display_path(&t.config_path),
+                    style("configured").green().to_string(),
+                    format!(
+                        "{} ({})",
+                        display_path(&t.config_path),
+                        configured_access(t)
+                    ),
                 )
             }
             // The key is there, so `install` leaves it alone unless it is given
@@ -259,7 +403,7 @@ pub fn run_list() -> Result<()> {
                 style("!").yellow().bold().to_string(),
                 style("outdated ").yellow().to_string(),
                 format!(
-                    "{} — {}; re-run `install --force`",
+                    "{} — {}; review the entry before `install --force`",
                     display_path(&t.config_path),
                     match command.as_deref() {
                         Some(cmd) =>
@@ -301,6 +445,9 @@ pub fn run_list() -> Result<()> {
         );
     }
     println!();
+    println!(
+        "Configuration only. Check client approval and connection, refresh tools, then call list_vaults and read_note on a test note."
+    );
     report_installed_binary();
     Ok(())
 }
@@ -503,22 +650,15 @@ fn interactive_install(
         println!();
     }
 
-    let launch = prepare_launch(&vaults, no_edit, write_folders, dry_run, consent)?;
-    let mut wrote_any = false;
-    for &i in &chosen {
-        if install_one(&targets[i], &launch, dry_run, force)? {
-            wrote_any = true;
-        }
-    }
-
-    if wrote_any {
-        println!();
-        println!(
-            "{} Restart your AI client(s) for changes to take effect.",
-            style("→").cyan()
-        );
-    }
-    Ok(())
+    install_selected(
+        chosen.iter().map(|&i| &targets[i]),
+        force,
+        &vaults,
+        no_edit,
+        write_folders,
+        dry_run,
+        consent,
+    )
 }
 
 // ── Interactive uninstall wizard ──────────────────────────────────────────────
@@ -572,7 +712,6 @@ fn interactive_uninstall(dry_run: bool, force: bool) -> Result<()> {
     for &i in &chosen {
         uninstall_one(&installed[i], dry_run, force)?;
     }
-    remove_binary_if_unused(dry_run)?;
 
     Ok(())
 }
@@ -628,20 +767,37 @@ fn settle_consent(choice: Consent) -> Result<bool> {
 /// A dry run copies nothing but still reports the path a real run would write,
 /// because a preview that shows something other than what would happen is worse
 /// than no preview.
-fn prepare_launch(
+fn install_selected<'a>(
+    targets: impl Iterator<Item = &'a InstallTarget> + Clone,
+    force: bool,
     vaults: &[PathBuf],
     no_edit: bool,
     write_folders: &[String],
     dry_run: bool,
     consent: Consent,
-) -> Result<Launch> {
+) -> Result<()> {
+    let _guard = installation_guard(dry_run)?;
     let pinned_rules = VaultManager::new(vaults.to_vec())
         .with_write_folders(write_folders)?
         .pinned_write_folder_rules(write_folders)?;
-    let binary_path = if dry_run {
-        binary::stable_path()
-            .context("no per-user data directory on this system to install the server into")?
-    } else {
+    let binary_path = binary::stable_path()
+        .context("no per-user data directory on this system to install the server into")?;
+    let vault_strings: Vec<String> = vaults
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    let launch = Launch::new(&binary_path, &vault_strings, no_edit, &pinned_rules);
+    for target in targets.clone() {
+        validate_install(target, no_edit, write_folders, force)?;
+        if matches!(
+            checked_write(target, &launch, true, force)?,
+            WriteOutcome::DryRun { .. }
+        ) {
+            writer::check_destination(&target.config_path)?;
+        }
+    }
+    if !dry_run {
+        update::discard_pending(&binary_path)?;
         let installed = binary::install()?;
         binary::ensure_installed(&installed)?;
         println!(
@@ -649,6 +805,12 @@ fn prepare_launch(
             style("✓").green(),
             style(display_path(&installed)).cyan()
         );
+    }
+    let mut wrote_any = false;
+    for target in targets {
+        wrote_any |= install_one(target, &launch, dry_run, force)?;
+    }
+    if !dry_run {
         if settle_consent(consent)? {
             println!(
                 "  {} it will replace itself with new releases, {}",
@@ -662,19 +824,38 @@ fn prepare_launch(
                 style("`obsidian-mcp-rs update`").cyan()
             );
         }
-        installed
-    };
+    }
+    // Telling the user to restart when we changed nothing is how someone
+    // re-running with --no-edit came away believing they were read-only.
+    if wrote_any {
+        println!();
+        println!(
+            "{} Restart your AI client(s) for changes to take effect.",
+            style("→").cyan()
+        );
+    }
+    Ok(())
+}
 
-    let vault_strings: Vec<String> = vaults
-        .iter()
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
-    Ok(Launch::new(
-        &binary_path,
-        &vault_strings,
-        no_edit,
-        &pinned_rules,
-    ))
+fn checked_write(
+    target: &InstallTarget,
+    launch: &Launch,
+    dry_run: bool,
+    force: bool,
+) -> Result<WriteOutcome> {
+    let outcome = write_entry(&target.config_path, &target.format, launch, dry_run, force)?;
+    if matches!(outcome, WriteOutcome::AlreadyInstalled { differs: true }) {
+        // The dangerous case, and the reason this branch exists: someone who
+        // gave the AI write access, thought better of it, and re-ran with
+        // --no-edit used to be told "already installed" and "restart your
+        // client" — and walked away believing they were read-only.
+        bail!(
+            "{} has different settings in {}. Review the existing permissions and use --force to replace the entry.",
+            target.name,
+            display_path(&target.config_path)
+        );
+    }
+    Ok(outcome)
 }
 
 /// Returns true if a file was actually written.
@@ -685,27 +866,7 @@ fn install_one(
     force: bool,
 ) -> Result<bool> {
     let pd = display_path(&target.config_path);
-    match write_entry(&target.config_path, &target.format, launch, dry_run, force)? {
-        WriteOutcome::AlreadyInstalled { differs } if differs => {
-            // The dangerous case, and the reason this branch exists: someone who
-            // gave the AI write access, thought better of it, and re-ran with
-            // --no-edit used to be told "already installed" and "restart your
-            // client" — and walked away believing they were read-only.
-            println!(
-                "  {} {}  {}",
-                style("!").yellow().bold(),
-                target.name,
-                style(format!(
-                    "already installed in {pd}, but with different settings than you asked for"
-                ))
-                .yellow()
-            );
-            println!(
-                "      {}",
-                style("nothing was changed — re-run with --force to replace that entry").dim()
-            );
-            Ok(false)
-        }
+    match checked_write(target, launch, dry_run, force)? {
         WriteOutcome::AlreadyInstalled { .. } => {
             println!(
                 "  {} {}  {}",
@@ -753,9 +914,10 @@ fn install_one(
     }
 }
 
-fn uninstall_one(target: &InstallTarget, dry_run: bool, force: bool) -> Result<()> {
+fn uninstall_one(target: &InstallTarget, dry_run: bool, force: bool) -> Result<bool> {
     let pd = display_path(&target.config_path);
 
+    clients::validate_target(target)?;
     if !force && !dry_run && console::user_attended() {
         let ok = Confirm::with_theme(&ColorfulTheme::default())
             .with_prompt(format!(
@@ -766,7 +928,7 @@ fn uninstall_one(target: &InstallTarget, dry_run: bool, force: bool) -> Result<(
             .interact()?;
         if !ok {
             println!("  {} {} — skipped", style("○").dim(), target.name);
-            return Ok(());
+            return Ok(false);
         }
     }
 
@@ -805,7 +967,7 @@ fn uninstall_one(target: &InstallTarget, dry_run: bool, force: bool) -> Result<(
         ),
     }
 
-    Ok(())
+    Ok(true)
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
@@ -1090,6 +1252,7 @@ mod tests {
     #[test]
     fn run_uninstall_direct_missing_client_ok() {
         let args = UninstallArgs {
+            remove_binary: false,
             client: Some(ClientKind::ClaudeCode),
             global: false,
             dry_run: true,
@@ -1122,6 +1285,7 @@ mod tests {
     #[test]
     fn run_uninstall_interactive_no_tty_returns_err() {
         let args = UninstallArgs {
+            remove_binary: false,
             client: None,
             global: false,
             dry_run: false,
@@ -1186,6 +1350,40 @@ mod tests {
         let wrote = install_one(&target, &launch(&vaults, false), true, false).unwrap();
         assert!(!wrote);
         assert!(!config.exists()); // dry_run → no file written
+    }
+
+    #[test]
+    fn preflight_checks_later_selections_before_writing_any_target() {
+        let dir = TempDir::new().unwrap();
+        let first = InstallTarget {
+            kind: ClientKind::Cursor,
+            name: "First".into(),
+            config_path: dir.path().join("first.json"),
+            format: clients::ConfigFormat::Standard,
+            detected: true,
+            is_local: true,
+        };
+        let second = InstallTarget {
+            config_path: dir.path().join("second.json"),
+            ..first.clone()
+        };
+        let original = r#"{"mcpServers":{"obsidian":{"command":"custom"}}}"#;
+        std::fs::write(&second.config_path, original).unwrap();
+        let result = install_selected(
+            [&first, &second].into_iter(),
+            false,
+            &[dir.path().to_path_buf()],
+            true,
+            &[],
+            true,
+            Consent::Keep,
+        );
+        assert!(result.is_err_and(|e| e.to_string().contains("--force")));
+        assert!(!first.config_path.exists());
+        assert_eq!(
+            std::fs::read_to_string(second.config_path).unwrap(),
+            original
+        );
     }
 
     #[test]

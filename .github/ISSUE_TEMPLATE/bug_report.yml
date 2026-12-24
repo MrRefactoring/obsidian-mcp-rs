@@ -8,6 +8,19 @@ body:
       value: |
         Report vulnerabilities as described in [SECURITY.md](https://github.com/MrRefactoring/obsidian-mcp-rs/security/policy).
         Use test notes to reproduce the issue. Remove personal data and tokens from logs.
+  - type: dropdown
+    id: activation
+    attributes:
+      label: Last confirmed setup step
+      options:
+        - Unknown or unrelated
+        - No configuration written
+        - Configuration written
+        - Client recognized the configuration
+        - MCP connection established
+        - Tools discovered
+        - Tool call completed
+        - Useful task completed
   - type: input
     id: version
     attributes:

@@ -11,7 +11,7 @@
 
 use std::path::Path;
 
-use chrono::{Datelike, Days, Local, Months, NaiveDate};
+use jiff::{Span, ZonedDateTime, civil::Date};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -79,14 +79,17 @@ impl Period {
 
     /// Step `n` periods back from `date`. Used to walk backwards over the notes
     /// that could exist, so `list` never has to parse a filename.
-    fn step_back(self, date: NaiveDate, n: u32) -> Option<NaiveDate> {
-        match self {
-            Period::Daily => date.checked_sub_days(Days::new(n as u64)),
-            Period::Weekly => date.checked_sub_days(Days::new(n as u64 * 7)),
-            Period::Monthly => date.checked_sub_months(Months::new(n)),
-            Period::Quarterly => date.checked_sub_months(Months::new(n * 3)),
-            Period::Yearly => date.checked_sub_months(Months::new(n * 12)),
+    fn step_back(self, date: Date, n: u32) -> Option<Date> {
+        let n = i64::from(n);
+        let span = match self {
+            Period::Daily => Span::new().try_days(n),
+            Period::Weekly => Span::new().try_weeks(n),
+            Period::Monthly => Span::new().try_months(n),
+            Period::Quarterly => Span::new().try_months(n * 3),
+            Period::Yearly => Span::new().try_years(n),
         }
+        .ok()?;
+        date.checked_sub(span).ok()
     }
 }
 
@@ -149,29 +152,29 @@ const TOKENS: [&str; 16] = [
     "M", "D",
 ];
 
-fn expand(token: &str, d: NaiveDate) -> String {
+fn expand(token: &str, d: Date) -> String {
     let quarter = (d.month() - 1) / 3 + 1;
     match token {
         "YYYY" | "GGGG" => format!("{:04}", d.year()),
         // ISO week-year: the last days of December can belong to next year's W01.
-        "gggg" => format!("{:04}", d.iso_week().year()),
+        "gggg" => format!("{:04}", d.iso_week_date().year()),
         "YY" => format!("{:02}", d.year() % 100),
-        "MMMM" => d.format("%B").to_string(),
-        "MMM" => d.format("%b").to_string(),
+        "MMMM" => d.strftime("%B").to_string(),
+        "MMM" => d.strftime("%b").to_string(),
         "MM" => format!("{:02}", d.month()),
         "M" => d.month().to_string(),
         "DD" => format!("{:02}", d.day()),
         "D" => d.day().to_string(),
         "Do" => ordinal(d.day()),
-        "dddd" => d.format("%A").to_string(),
-        "ddd" => d.format("%a").to_string(),
-        "ww" | "WW" => format!("{:02}", d.iso_week().week()),
+        "dddd" => d.strftime("%A").to_string(),
+        "ddd" => d.strftime("%a").to_string(),
+        "ww" | "WW" => format!("{:02}", d.iso_week_date().week()),
         "Q" => quarter.to_string(),
         _ => token.to_string(),
     }
 }
 
-fn ordinal(day: u32) -> String {
+fn ordinal(day: i8) -> String {
     let suffix = match (day % 10, day % 100) {
         (1, 1) | (1, 21) | (1, 31) => "st",
         (2, 2) | (2, 22) => "nd",
@@ -183,7 +186,7 @@ fn ordinal(day: u32) -> String {
 
 /// Render a moment.js date format. Anything in `[...]` is a literal, and any
 /// character that isn't a token passes through.
-fn render(format: &str, date: NaiveDate) -> String {
+fn render(format: &str, date: Date) -> String {
     let mut out = String::new();
     let mut rest = format;
 
@@ -212,9 +215,9 @@ fn render(format: &str, date: NaiveDate) -> String {
 
 /// Obsidian's core template variables. Other template plugins have their own
 /// syntax, which we deliberately leave untouched rather than half-expand.
-fn fill_template(template: &str, date: NaiveDate, title: &str) -> String {
+fn fill_template(template: &str, date: Date, title: &str) -> String {
     template
-        .replace("{{date}}", &date.format("%Y-%m-%d").to_string())
+        .replace("{{date}}", &date.strftime("%Y-%m-%d").to_string())
         .replace("{{title}}", title)
 }
 
@@ -226,11 +229,7 @@ pub(crate) struct Resolved {
     pub seed: String,
 }
 
-pub(crate) fn resolve(
-    root: &Path,
-    period: Period,
-    date: NaiveDate,
-) -> Result<Resolved, VaultError> {
+pub(crate) fn resolve(root: &Path, period: Period, date: Date) -> Result<Resolved, VaultError> {
     let cfg = settings(root, period);
     let filename = render(&cfg.format, date);
     if filename.is_empty() {
@@ -262,13 +261,13 @@ pub(crate) fn resolve(
 
 /// Today, in the machine's own timezone — a "daily note" means the user's today,
 /// not UTC's.
-pub(crate) fn today() -> NaiveDate {
-    Local::now().date_naive()
+pub(crate) fn today() -> Date {
+    ZonedDateTime::now().date()
 }
 
 /// Parse an explicit `YYYY-MM-DD`.
-pub(crate) fn parse_date(date: &str) -> Result<NaiveDate, VaultError> {
-    NaiveDate::parse_from_str(date, "%Y-%m-%d")
+pub(crate) fn parse_date(date: &str) -> Result<Date, VaultError> {
+    Date::strptime("%Y-%m-%d", date)
         .map_err(|_| VaultError::InvalidPath(format!("'{}' is not a date — use YYYY-MM-DD", date)))
 }
 
@@ -327,7 +326,7 @@ mod tests {
     use std::fs;
     use tempfile::TempDir;
 
-    fn d(s: &str) -> NaiveDate {
+    fn d(s: &str) -> Date {
         parse_date(s).unwrap()
     }
 
@@ -485,6 +484,17 @@ mod tests {
             d("2026-04-13")
         );
         assert_eq!(Period::Yearly.step_back(date, 1).unwrap(), d("2025-07-13"));
+    }
+
+    #[test]
+    fn calendar_steps_clamp_month_ends_and_cross_leap_days() {
+        let leap = d("2024-02-29");
+        assert_eq!(Period::Monthly.step_back(d("2024-03-31"), 1), Some(leap));
+        assert_eq!(Period::Yearly.step_back(leap, 1), Some(d("2023-02-28")));
+        assert_eq!(Period::Daily.step_back(d("2024-03-01"), 1), Some(leap));
+        assert_eq!(render("dddd, MMMM Do", leap), "Thursday, February 29th");
+        assert!(parse_date("2023-02-29").is_err());
+        assert!(parse_date("2024-02-29T12:00:00Z").is_err());
     }
 
     #[test]

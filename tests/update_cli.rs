@@ -350,8 +350,8 @@ fn a_release_still_inside_the_soak_window_is_held_back() {
     let body = replacement_binary();
     let it = install_into_a_temporary_home();
     let before = std::fs::read(&it.exe).unwrap();
-    let published = chrono::Utc::now() - chrono::TimeDelta::try_hours(1).unwrap();
-    let base = feed("v9.9.9", &published.to_rfc3339(), &body);
+    let published = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    let base = feed("v9.9.9", &published.to_string(), &body);
 
     let out = update(&it.exe, Some(&it.home), &base, &[]);
 
@@ -449,7 +449,7 @@ fn spawn_server(it: &Installed, endpoint: &str, vault: &Path) -> Child {
     spawn_once_free(&mut cmd).expect("start the server")
 }
 
-#[cfg(all(unix, not(feature = "http")))]
+#[cfg(not(feature = "http"))]
 fn wait_until(deadline: Duration, mut done: impl FnMut() -> bool) -> bool {
     let started = std::time::Instant::now();
     while started.elapsed() < deadline {
@@ -461,7 +461,7 @@ fn wait_until(deadline: Duration, mut done: impl FnMut() -> bool) -> bool {
     false
 }
 
-#[cfg(all(unix, not(feature = "http")))]
+#[cfg(not(feature = "http"))]
 fn stop(mut server: Child) -> Output {
     drop(server.stdin.take());
     server
@@ -581,8 +581,8 @@ fn configuring_another_client_does_not_switch_auto_update_back_on() {
 fn force_takes_a_release_that_is_still_inside_the_hold() {
     let body = replacement_binary();
     let it = install_into_a_temporary_home();
-    let published = chrono::Utc::now() - chrono::TimeDelta::try_hours(1).unwrap();
-    let base = feed("v9.9.9", &published.to_rfc3339(), &body);
+    let published = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    let base = feed("v9.9.9", &published.to_string(), &body);
 
     let held = update(&it.exe, Some(&it.home), &base, &[]);
     assert!(said(&held).contains("holding until"), "{}", said(&held));
@@ -725,6 +725,7 @@ fn a_release_staged_by_an_earlier_run_is_installed_at_the_next_start() {
     let it = install_into_a_temporary_home();
     let pending = PathBuf::from(format!("{}.pending", it.exe.display()));
     std::fs::write(&pending, &body).unwrap();
+    std::fs::write(pending.with_extension("pending.sha256"), sha256_hex(&body)).unwrap();
     std::fs::set_permissions(&pending, std::fs::Permissions::from_mode(0o755)).unwrap();
 
     let vault = tempfile::tempdir().unwrap();
@@ -737,4 +738,227 @@ fn a_release_staged_by_an_earlier_run_is_installed_at_the_next_start() {
 
     assert!(installed, "the staged release was never put in place");
     assert!(!pending.exists(), "the staged file was left behind");
+}
+
+#[cfg(all(unix, not(feature = "http")))]
+#[test]
+fn opting_out_discards_a_staged_release_before_it_can_replace_the_server() {
+    let it = install_into_a_temporary_home();
+    let pending = PathBuf::from(format!("{}.pending", it.exe.display()));
+    let before = std::fs::read(&it.exe).unwrap();
+    let body = replacement_binary();
+    std::fs::write(&pending, &body).unwrap();
+    std::fs::write(pending.with_extension("pending.sha256"), sha256_hex(&body)).unwrap();
+    std::fs::set_permissions(&pending, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let marker = data_local(&it.home).join("obsidian-mcp-rs/no-auto-update");
+    std::fs::write(&marker, b"").unwrap();
+    let vault = tempfile::tempdir().unwrap();
+    let start = || spawn_server(&it, "http://127.0.0.1:1", vault.path());
+    let a = start();
+    let b = start();
+    stop(a);
+    stop(b);
+    assert!(!pending.exists());
+    assert_eq!(
+        std::fs::metadata(&it.exe).unwrap().len(),
+        before.len() as u64
+    );
+    std::fs::remove_file(marker).unwrap();
+    stop(start());
+    assert!(std::fs::read(&it.exe).unwrap() == before);
+}
+
+#[cfg(all(unix, not(feature = "http")))]
+#[test]
+fn incomplete_or_corrupt_staging_never_replaces_the_installed_server() {
+    let it = install_into_a_temporary_home();
+    let before = std::fs::read(&it.exe).unwrap();
+    let pending = it.exe.with_extension("pending");
+    let digest = pending.with_extension("pending.sha256");
+    let vault = tempfile::tempdir().unwrap();
+    for verified in [false, true] {
+        if verified {
+            std::fs::write(&digest, sha256_hex(b"complete")).unwrap();
+        }
+        std::fs::write(&pending, b"partial").unwrap();
+        stop(spawn_server(&it, "http://127.0.0.1:1", vault.path()));
+        assert!(!pending.exists() && !digest.exists());
+        assert!(std::fs::read(&it.exe).unwrap() == before);
+    }
+}
+
+#[cfg(all(unix, not(feature = "http")))]
+#[test]
+fn explicit_update_cancels_stale_staging_but_check_preserves_it() {
+    let it = install_into_a_temporary_home();
+    let pending = it.exe.with_extension("pending");
+    std::fs::write(&pending, b"stale").unwrap();
+    let tag = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let base = feed(&tag, "2020-01-01T00:00:00Z", b"unused");
+    assert!(
+        update(&it.exe, Some(&it.home), &base, &["--check"])
+            .status
+            .success()
+    );
+    assert!(pending.is_file());
+    assert!(update(&it.exe, Some(&it.home), &base, &[]).status.success());
+    assert!(!pending.exists());
+}
+
+#[cfg(not(feature = "http"))]
+#[test]
+#[ignore = "requires a fresh GitHub-hosted Windows runner and a locally built release fixture"]
+fn windows_installed_lifecycle() {
+    use std::fs;
+    use std::io::{BufRead, BufReader};
+
+    assert_eq!(
+        std::env::var("LIFECYCLE_RUNNER").as_deref(),
+        Ok("github-hosted")
+    );
+    assert_eq!(std::env::consts::OS, "windows");
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
+    assert_eq!(dirs::data_local_dir().unwrap(), local);
+    let data = local.join("obsidian-mcp-rs");
+    assert!(!data.exists(), "requires an unused runner profile");
+    let exe = data.join("bin").join("obsidian-mcp-rs.exe");
+    let pending = exe.with_extension("exe.pending");
+    let digest = pending.with_extension("pending.sha256");
+    let marker = data.join("no-auto-update");
+    let original = fs::read(env!("CARGO_BIN_EXE_obsidian-mcp-rs")).unwrap();
+    let replacement = fs::read(std::env::var_os("UPDATE_FIXTURE").unwrap()).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let first = temp.path().join("Проект A");
+    let second = temp.path().join("Project 二");
+    let vault = temp.path().join("Демо Vault");
+    for dir in [&first, &second, &vault] {
+        fs::create_dir(dir).unwrap();
+    }
+    fs::write(vault.join("Start.md"), "windows-marker").unwrap();
+    let jsonc = first.join("opencode.jsonc");
+    let other = r#""other":{"type":"local","command":["example"]}"#;
+    fs::write(&jsonc, format!("{{\n // keep\n \"mcp\":{{{other}}}\n}}")).unwrap();
+    let cli = |cwd: &Path, args: &[&str], success: bool| {
+        let out = Command::new(env!("CARGO_BIN_EXE_obsidian-mcp-rs"))
+            .current_dir(cwd)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.success(), success, "{args:?}: {}", said(&out));
+    };
+    let path = vault.to_str().unwrap();
+    cli(&first, &["install", "opencode", "--no-edit", path], true);
+    let install = |flag: &str| {
+        cli(
+            &second,
+            &["install", "cursor", "--no-edit", flag, path],
+            true,
+        )
+    };
+    install("--auto-update");
+    let cursor = second.join(".cursor/mcp.json");
+    let config = fs::read(&cursor).unwrap();
+    let entry =
+        &serde_json::from_slice::<serde_json::Value>(&config).unwrap()["mcpServers"]["obsidian"];
+    assert_eq!(entry["command"], exe.to_str().unwrap());
+    assert_eq!(
+        entry["args"],
+        serde_json::json!(["--no-edit", vault.canonicalize().unwrap()])
+    );
+    cli(&first, &["uninstall", "opencode", "--force"], true);
+    let remaining = fs::read_to_string(jsonc).unwrap();
+    assert!(
+        remaining.contains("// keep")
+            && remaining.contains(other)
+            && !remaining.contains("obsidian")
+    );
+    let cleanup = ["uninstall", "--remove-binary", "--force"];
+    cli(&second, &cleanup, false);
+    assert!(fs::read(&cursor).unwrap() == config && exe.is_file());
+
+    let start = |endpoint: &str| {
+        let mut child = Command::new(&exe)
+            .current_dir(&second)
+            .args(
+                entry["args"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap()),
+            )
+            .env("OBSIDIAN_MCP_UPDATE_ENDPOINT", endpoint)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.as_mut().unwrap().write_all(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_note","arguments":{"vault":"Демо Vault","filename":"Start.md"}}}
+"#.as_bytes()).unwrap();
+        let mut reader = BufReader::new(child.stdout.as_mut().unwrap());
+        let mut response = String::new();
+        reader.read_line(&mut response).unwrap();
+        reader.read_line(&mut response).unwrap();
+        assert!(response.contains("windows-marker"), "{response}");
+        child
+    };
+    let offline = "http://127.0.0.1:1";
+    let (endpoint, hits) = feed_counted("v9.9.9", "2020-01-01T00:00:00Z", &replacement, true);
+    let server = start(&endpoint);
+    assert!(wait_until(Duration::from_secs(30), || hits
+        .downloads
+        .load(Ordering::SeqCst)
+        == 1));
+    install("--no-auto-update");
+    assert!(marker.exists() && !pending.exists() && !digest.exists());
+    assert!(stop(server).status.success());
+    let checksum = sha256_hex(&replacement);
+    fs::write(&pending, &replacement).unwrap();
+    fs::write(&digest, &checksum).unwrap();
+    assert!(stop(start(offline)).status.success());
+    assert!(!pending.exists() && !digest.exists() && fs::read(&exe).unwrap() == original);
+
+    install("--auto-update");
+    for expected in [None, Some("invalid"), Some(&checksum)] {
+        fs::write(&pending, b"partial").unwrap();
+        if let Some(value) = expected {
+            fs::write(&digest, value).unwrap();
+        }
+        assert!(stop(start(offline)).status.success());
+        assert!(!pending.exists() && !digest.exists() && fs::read(&exe).unwrap() == original);
+    }
+    fs::remove_file(data.join("update-check.json")).unwrap();
+    let mut running = start(&endpoint);
+    assert!(wait_until(Duration::from_secs(60), || pending.is_file()));
+    assert!(running.try_wait().unwrap().is_none());
+    assert!(fs::read(&exe).unwrap() == original && fs::read(&pending).unwrap() == replacement);
+    assert_eq!(fs::read_to_string(&digest).unwrap(), checksum);
+    assert!(stop(running).status.success());
+    assert!(stop(start(offline)).status.success());
+    assert!(fs::read(&exe).unwrap() == replacement && !pending.exists() && !digest.exists());
+    assert!(stop(start(offline)).status.success());
+
+    install("--no-auto-update");
+    assert!(fs::read(&exe).unwrap() == original && marker.exists());
+    assert!(stop(start(offline)).status.success());
+    cli(
+        &second,
+        &["uninstall", "cursor", "--force", "--dry-run"],
+        true,
+    );
+    assert_eq!(fs::read(&cursor).unwrap(), config);
+    cli(&second, &["uninstall", "cursor", "--force"], true);
+    let broken = second.join("opencode.json");
+    fs::write(&broken, "{").unwrap();
+    cli(&second, &cleanup, false);
+    fs::remove_file(broken).unwrap();
+    cli(
+        &second,
+        &["uninstall", "--remove-binary", "--dry-run"],
+        true,
+    );
+    assert!(exe.exists() && marker.exists());
+    cli(&second, &cleanup, true);
+    assert!(!exe.exists() && !marker.exists());
 }

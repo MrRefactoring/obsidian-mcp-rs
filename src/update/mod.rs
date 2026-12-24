@@ -7,24 +7,19 @@ mod version;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, TimeDelta, Utc};
 use console::style;
+use jiff::{SignedDuration, Timestamp};
 use sha2::{Digest, Sha256};
 
 use crate::install::binary;
 use crate::vault::lock;
 
-pub(crate) use consent::{
-    forget as forget_consent, is_enabled as auto_update_enabled, set as set_consent,
-};
+pub(crate) use consent::{is_enabled as auto_update_enabled, set as set_consent};
 pub(crate) use source::{Release, Source};
 pub use target::asset_name;
 pub(crate) use version::Version;
 
-pub(crate) const SOAK: TimeDelta = match TimeDelta::try_hours(48) {
-    Some(d) => d,
-    None => panic!("48 hours is a valid duration"),
-};
+pub(crate) const SOAK: SignedDuration = SignedDuration::from_hours(48);
 
 #[derive(Debug, clap::Args)]
 pub struct UpdateArgs {
@@ -52,16 +47,9 @@ fn matches_published_builds() -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Decision {
     UpToDate,
-    Unreadable {
-        tag: String,
-    },
-    Soaking {
-        to: Version,
-        ready_at: DateTime<Utc>,
-    },
-    Take {
-        to: Version,
-    },
+    Unreadable { tag: String },
+    Soaking { to: Version, ready_at: Timestamp },
+    Take { to: Version },
 }
 
 fn forced(decision: Decision, force: bool) -> Decision {
@@ -71,7 +59,7 @@ fn forced(decision: Decision, force: bool) -> Decision {
     }
 }
 
-pub(crate) fn decide(current: Version, release: &Release, now: DateTime<Utc>) -> Decision {
+pub(crate) fn decide(current: Version, release: &Release, now: Timestamp) -> Decision {
     let Some(to) = Version::parse(&release.tag) else {
         return Decision::Unreadable {
             tag: release.tag.clone(),
@@ -148,7 +136,7 @@ fn check_and_apply() -> Result<Option<Version>> {
         return Ok(None);
     }
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     if !state::due(state::read().as_ref(), now) {
         return Ok(None);
     }
@@ -201,12 +189,23 @@ pub fn install_pending() {
     if !pending.exists() {
         return;
     }
-    let _guard = update_guard();
+    let Some(_guard) = update_guard() else { return };
+    if !consent::is_enabled() || !matches_published_builds() {
+        let _ = discard_pending(&dest);
+        return;
+    }
+    let valid = std::fs::read_to_string(pending_checksum(&dest)).is_ok_and(|expected| {
+        std::fs::read(&pending).is_ok_and(|bytes| sha256_hex(&bytes) == expected)
+    });
+    if !valid {
+        let _ = discard_pending(&dest);
+        return;
+    }
     match self_replace::self_replace(&pending) {
         Ok(()) => tracing::info!("installed the release staged by an earlier run"),
         Err(e) => tracing::debug!(error = %e, "could not install the staged release"),
     }
-    let _ = std::fs::remove_file(&pending);
+    let _ = discard_pending(&dest);
 }
 
 pub fn run(args: UpdateArgs) -> Result<()> {
@@ -239,8 +238,13 @@ pub fn run(args: UpdateArgs) -> Result<()> {
     let source = Source::from_env();
     let release = source.latest()?;
 
-    match forced(decide(current, &release, Utc::now()), args.force) {
+    match forced(decide(current, &release, Timestamp::now()), args.force) {
         Decision::UpToDate => {
+            if !args.check {
+                let _guard =
+                    update_guard().context("Cannot lock the installed server for update")?;
+                discard_pending(&dest)?;
+            }
             println!(
                 "  {} {} is the current release",
                 style("✓").green().bold(),
@@ -257,7 +261,7 @@ pub fn run(args: UpdateArgs) -> Result<()> {
             println!(
                 "  {} v{to} is out; holding until {} so a bad release can be withdrawn first",
                 style("~").cyan().bold(),
-                style(ready_at.format("%Y-%m-%d %H:%M UTC")).dim()
+                style(ready_at.strftime("%Y-%m-%d %H:%M UTC")).dim()
             );
             println!(
                 "  {}",
@@ -309,8 +313,10 @@ fn installed_copy() -> std::result::Result<PathBuf, String> {
 }
 
 fn apply(source: &Source, release: &Release, to: Version, dest: &Path, swap: Swap) -> Result<()> {
-    let _guard = update_guard();
-
+    let _guard = update_guard().context("Cannot lock the installed server for update")?;
+    if swap == Swap::AtNextStart && (!consent::is_enabled() || !dest.exists()) {
+        bail!("Automatic update cancelled after installation changed");
+    }
     if binary::installed_version()
         .as_deref()
         .and_then(Version::parse)
@@ -349,11 +355,13 @@ fn apply(source: &Source, release: &Release, to: Version, dest: &Path, swap: Swa
 
     if swap == Swap::AtNextStart && cfg!(windows) {
         let pending = pending_path(dest);
-        let _ = std::fs::remove_file(&pending);
+        discard_pending(dest)?;
+        std::fs::write(pending_checksum(dest), &want)?;
         return std::fs::rename(&staged, &pending)
             .with_context(|| format!("could not stage {}", pending.display()));
     }
 
+    discard_pending(dest)?;
     let outcome = self_replace::self_replace(&staged)
         .with_context(|| format!("could not replace {}", dest.display()));
     let _ = std::fs::remove_file(&staged);
@@ -414,6 +422,23 @@ fn download_path(dest: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+pub(crate) fn discard_pending(dest: &Path) -> Result<()> {
+    for path in [pending_path(dest), pending_checksum(dest)] {
+        match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(e)
+                    .with_context(|| format!("Cannot discard staged update {}", path.display()));
+            }
+            _ => (),
+        }
+    }
+    Ok(())
+}
+
+fn pending_checksum(dest: &Path) -> PathBuf {
+    pending_path(dest).with_extension("pending.sha256")
+}
+
 fn pending_path(dest: &Path) -> PathBuf {
     let mut name = dest.as_os_str().to_owned();
     name.push(".pending");
@@ -424,7 +449,7 @@ fn lock_path() -> Option<PathBuf> {
     dirs::cache_dir().map(|d| d.join("obsidian-mcp-rs").join("update.lock"))
 }
 
-fn update_guard() -> Option<std::fs::File> {
+pub(crate) fn update_guard() -> Option<std::fs::File> {
     match lock_path() {
         Some(path) => {
             let guard = lock::lock_exclusive(&path);
@@ -438,7 +463,7 @@ fn update_guard() -> Option<std::fs::File> {
             guard
         }
         None => {
-            tracing::warn!("no cache directory for the update lock; updating without it");
+            tracing::warn!("no cache directory for the update lock");
             None
         }
     }
@@ -467,10 +492,8 @@ mod tests {
         .unwrap()
     }
 
-    fn at(text: &str) -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339(text)
-            .unwrap()
-            .with_timezone(&Utc)
+    fn at(text: &str) -> Timestamp {
+        text.parse().unwrap()
     }
 
     fn v(s: &str) -> Version {
@@ -564,7 +587,7 @@ mod tests {
 
     #[test]
     fn the_soak_window_is_the_two_days_we_agreed_on() {
-        assert_eq!(SOAK.num_hours(), 48);
+        assert_eq!(SOAK.as_hours(), 48);
     }
 
     #[test]

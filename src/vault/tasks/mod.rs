@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -519,7 +519,7 @@ fn invalid(message: impl Into<String>) -> VaultError {
     VaultError::MissingArgument(message.into())
 }
 
-fn parse_reference_date(date: Option<&str>) -> Result<NaiveDate, VaultError> {
+fn parse_reference_date(date: Option<&str>) -> Result<Date, VaultError> {
     date.map_or_else(|| Ok(periodic::today()), periodic::parse_date)
 }
 
@@ -582,14 +582,14 @@ fn insert_task(
 
 struct DateFilter {
     field: TaskDateField,
-    from: Option<NaiveDate>,
-    through: Option<NaiveDate>,
+    from: Option<Date>,
+    through: Option<Date>,
     missing: bool,
     skip_finished: bool,
 }
 
 impl DateFilter {
-    fn build(filter: Option<&TaskDateFilter>, today: NaiveDate) -> Result<Self, VaultError> {
+    fn build(filter: Option<&TaskDateFilter>, today: Date) -> Result<Self, VaultError> {
         let Some(filter) = filter else {
             return Ok(Self {
                 field: TaskDateField::Due,
@@ -601,7 +601,7 @@ impl DateFilter {
         };
         let (from, through, missing, skip_finished) = match &filter.date_match {
             TaskDateMatch::Missing => (None, None, true, false),
-            TaskDateMatch::Overdue => (None, today.pred_opt(), false, true),
+            TaskDateMatch::Overdue => (None, today.yesterday().ok(), false, true),
             TaskDateMatch::Today => (Some(today), Some(today), false, false),
             TaskDateMatch::Range { from, through } => (
                 from.as_deref().map(periodic::parse_date).transpose()?,

@@ -49,7 +49,7 @@ pub(crate) fn install() -> Result<PathBuf> {
 
     // Running the installed copy to reinstall: nothing to do, and `fs::copy`
     // onto itself would truncate the file we are executing.
-    if is_same_file(&src, &dest) {
+    if is_same_file(&src, &dest) || identical_copy(&src, &dest).unwrap_or(false) {
         return Ok(dest);
     }
 
@@ -61,6 +61,35 @@ pub(crate) fn install() -> Result<PathBuf> {
 
     place(&src, &dest)?;
     Ok(dest)
+}
+
+fn identical_copy(src: &Path, dest: &Path) -> std::io::Result<bool> {
+    use std::io::Read;
+    let metadata = dest.symlink_metadata()?;
+    if !metadata.is_file() || metadata.len() != src.metadata()?.len() {
+        return Ok(false);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o100 == 0 {
+            return Ok(false);
+        }
+    }
+    let mut source = std::fs::File::open(src)?;
+    let mut installed = std::fs::File::open(dest)?;
+    let mut left = [0; 32768];
+    let mut right = [0; 32768];
+    loop {
+        let n = source.read(&mut left)?;
+        if n == 0 {
+            return Ok(true);
+        }
+        installed.read_exact(&mut right[..n])?;
+        if left[..n] != right[..n] {
+            return Ok(false);
+        }
+    }
 }
 
 /// The staging name is per-process on purpose. A fixed `<dest>.new` lets two

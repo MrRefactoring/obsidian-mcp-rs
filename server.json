@@ -1,0 +1,34 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.MrRefactoring/obsidian-mcp-rs",
+  "description": "Search local Obsidian notes and preview link and Canvas changes in read-only mode.",
+  "repository": {
+    "url": "https://github.com/MrRefactoring/obsidian-mcp-rs",
+    "source": "github"
+  },
+  "version": "0.10.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "obsidian-mcp-rs",
+      "version": "0.10.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "--no-edit",
+          "isRequired": true
+        },
+        {
+          "type": "positional",
+          "valueHint": "vault_path",
+          "description": "Absolute path to a local Obsidian vault directory",
+          "format": "string",
+          "isRequired": true
+        }
+      ]
+    }
+  ]
+}

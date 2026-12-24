@@ -10,7 +10,7 @@
 
 use std::{collections::HashMap, fs, path::Path};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rayon::prelude::*;
 
 use super::cache::ContentCache;
@@ -136,7 +136,7 @@ fn recent(root: &Path, files: &[std::path::PathBuf], limit: usize) -> Vec<Recent
                 modified,
                 RecentNote {
                     path: super::rel_path(root, path),
-                    modified: DateTime::<Utc>::from(modified).to_rfc3339(),
+                    modified: crate::utc_timestamp(Timestamp::try_from(modified).ok()?),
                     bytes: meta.len(),
                 },
             ))

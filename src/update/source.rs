@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 const LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/MrRefactoring/obsidian-mcp-rs/releases/latest";
@@ -26,7 +26,7 @@ pub struct Asset {
 #[derive(Debug, Clone)]
 pub struct Release {
     pub tag: String,
-    pub published_at: DateTime<Utc>,
+    pub published_at: Timestamp,
     pub assets: Vec<Asset>,
 }
 
@@ -49,9 +49,9 @@ impl Release {
             .get("published_at")
             .and_then(|v| v.as_str())
             .context("the release feed has no published_at")?;
-        let published_at = DateTime::parse_from_rfc3339(published)
-            .with_context(|| format!("published_at is not a timestamp: {published}"))?
-            .with_timezone(&Utc);
+        let published_at = published
+            .parse::<Timestamp>()
+            .with_context(|| format!("published_at is not a timestamp: {published}"))?;
 
         let assets = value
             .get("assets")
@@ -358,7 +358,7 @@ mod tests {
         let release = Release::parse(json).unwrap();
         assert_eq!(release.tag, "v0.8.0");
         assert_eq!(
-            release.published_at.to_rfc3339(),
+            crate::utc_timestamp(release.published_at),
             "2026-09-01T12:00:00+00:00"
         );
         assert_eq!(release.assets.len(), 2);

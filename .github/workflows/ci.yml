@@ -21,9 +21,9 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
-      - run: cargo clippy -- -D warnings
+      - run: cargo clippy --locked -- -D warnings
       # Check the optional `http` feature with Clippy as well as in tests.
-      - run: cargo clippy --features http --all-targets -- -D warnings
+      - run: cargo clippy --locked --features http --all-targets -- -D warnings
 
   test:
     name: Test (${{ matrix.os }})
@@ -31,19 +31,46 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest, windows-11-arm]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.os }}
-      - run: cargo test
+      - name: Exercise Windows installation and staged replacement
+        if: runner.os == 'Windows'
+        timeout-minutes: 20
+        env:
+          LIFECYCLE_RUNNER: ${{ runner.environment }}
+        shell: pwsh
+        run: |
+          $hostInfo = rustc -vV
+          $hostInfo
+          $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'aarch64' } else { 'x86_64' }
+          if ($hostInfo -notcontains "host: $arch-pc-windows-msvc") { throw "Expected a native Rust toolchain" }
+          $fixture = Join-Path $env:RUNNER_TEMP 'fixture'
+          git archive -o "$fixture.zip" HEAD
+          Expand-Archive "$fixture.zip" $fixture
+          $manifest = Join-Path $fixture Cargo.toml
+          $version = (cargo metadata --locked --format-version 1 --no-deps | ConvertFrom-Json).packages[0].version
+          $old = 'name = "obsidian-mcp-rs"' + "`n" + 'version = "' + $version + '"'
+          foreach ($file in @($manifest, "$fixture/Cargo.lock")) {
+            $text = [IO.File]::ReadAllText($file).Replace("`r`n", "`n")
+            if (!$text.Contains($old)) { throw "Missing package version in $file" }
+            [IO.File]::WriteAllText($file, $text.Replace($old, $old.Replace($version, '9.9.9')))
+          }
+          cargo build --locked --manifest-path $manifest --target-dir target
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:UPDATE_FIXTURE = "$fixture/replacement.exe"
+          Copy-Item target/debug/obsidian-mcp-rs.exe $env:UPDATE_FIXTURE
+          cargo test --locked --test update_cli windows_installed_lifecycle -- --ignored --exact --nocapture
+      - run: cargo test --locked
       - name: Test the optional HTTP transport
-        run: cargo test --features http
+        run: cargo test --locked --features http
       - name: Compile benchmarks (no run)
         if: matrix.os == 'ubuntu-latest'
-        run: cargo bench --no-run
+        run: cargo bench --locked --no-run
 
   # Use one "Test" status check for all operating systems in branch protection.
   test-gate:
@@ -74,14 +101,14 @@ jobs:
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
       - name: Rust – collect lcov
-        run: cargo llvm-cov --lcov --output-path lcov-rust.info
+        run: cargo llvm-cov --locked --lcov --output-path lcov-rust.info
 
       # ── TypeScript coverage ────────────────────────────────────────────────
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - name: npm install
-        run: npm install
+      - name: npm ci
+        run: npm ci
         working-directory: npm/obsidian-mcp-rs
       - name: TS – collect lcov
         run: npx vitest run --coverage
@@ -94,7 +121,6 @@ jobs:
           files: lcov-rust.info
           flags: rust
           token: ${{ secrets.CODECOV_TOKEN }}
-          comment: false
 
       - name: Upload TypeScript coverage
         uses: codecov/codecov-action@v7
@@ -102,7 +128,6 @@ jobs:
           files: npm/obsidian-mcp-rs/coverage/lcov.info
           flags: typescript
           token: ${{ secrets.CODECOV_TOKEN }}
-          comment: true
 
   check-targets:
     name: Check (${{ matrix.target }})
@@ -147,11 +172,11 @@ jobs:
 
       - name: Build (native)
         if: "!matrix.use_cross"
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --locked --release --target ${{ matrix.target }}
 
       - name: Build (cross)
         if: matrix.use_cross
-        run: cross build --release --target ${{ matrix.target }}
+        run: cross build --locked --release --target ${{ matrix.target }}
 
   check-gate:
     name: Check
@@ -175,7 +200,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: npm install
+      - run: npm ci
         working-directory: npm/obsidian-mcp-rs
       - run: npm run build
         working-directory: npm/obsidian-mcp-rs

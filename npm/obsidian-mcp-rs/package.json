@@ -1,7 +1,8 @@
 {
   "name": "obsidian-mcp-rs",
-  "version": "0.9.0",
-  "description": "Rust MCP server for Obsidian vaults — read, write, search notes via Model Context Protocol. Works with Claude, Cursor, and any MCP client.",
+  "mcpName": "io.github.MrRefactoring/obsidian-mcp-rs",
+  "version": "0.10.0",
+  "description": "Local Obsidian MCP server for Claude, Codex and Cursor. Search vaults, review tasks and preview wikilink and Canvas changes without a plugin.",
   "keywords": [
     "obsidian",
     "mcp",
@@ -22,7 +23,10 @@
     "cross-platform",
     "stdio",
     "npx",
-    "obsidian-plugin"
+    "codex",
+    "wikilinks",
+    "read-only",
+    "obsidian-mcp"
   ],
   "homepage": "https://github.com/MrRefactoring/obsidian-mcp-rs",
   "bugs": {
@@ -50,19 +54,19 @@
     "test:coverage": "vitest run --coverage"
   },
   "optionalDependencies": {
-    "@obsidian-mcp-rs/darwin-arm64": "0.9.0",
-    "@obsidian-mcp-rs/darwin-x64": "0.9.0",
-    "@obsidian-mcp-rs/linux-arm64": "0.9.0",
-    "@obsidian-mcp-rs/linux-x64": "0.9.0",
-    "@obsidian-mcp-rs/linux-x64-musl": "0.9.0",
-    "@obsidian-mcp-rs/win32-arm64": "0.9.0",
-    "@obsidian-mcp-rs/win32-x64": "0.9.0"
+    "@obsidian-mcp-rs/darwin-arm64": "0.10.0",
+    "@obsidian-mcp-rs/darwin-x64": "0.10.0",
+    "@obsidian-mcp-rs/linux-arm64": "0.10.0",
+    "@obsidian-mcp-rs/linux-x64": "0.10.0",
+    "@obsidian-mcp-rs/linux-x64-musl": "0.10.0",
+    "@obsidian-mcp-rs/win32-arm64": "0.10.0",
+    "@obsidian-mcp-rs/win32-x64": "0.10.0"
   },
   "devDependencies": {
-    "@types/node": "^22.20.5",
-    "@vitest/coverage-v8": "^5.0.5",
-    "typescript": "^7.0.2",
-    "vitest": "^5.0.5"
+    "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^5.1.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22"
