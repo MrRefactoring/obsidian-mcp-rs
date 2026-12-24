@@ -348,3 +348,65 @@ fn explicit_cleanup_checks_secondary_files_legacy_and_global_connections() {
         .unwrap());
     assert!(binary.is_file() && marker.exists());
 }
+
+#[test]
+fn failed_config_preflight_preserves_binary_staging_and_update_choice() {
+    let dir = home();
+    let root = dir.path();
+    ok(cli(root)
+        .args(["install", "cursor", "My Vault", "--no-auto-update"])
+        .output()
+        .unwrap());
+    let binary = cursor(root);
+    let marker = binary.parent().unwrap().with_file_name("no-auto-update");
+    let pending = binary.with_extension("pending");
+    fs::write(&pending, "staged").unwrap();
+    fs::write(&binary, "previous").unwrap();
+    let vscode = root.join(".vscode");
+    fs::write(&vscode, "keep").unwrap();
+    for backup in [false, true] {
+        if backup {
+            fs::remove_file(&vscode).unwrap();
+            fs::create_dir_all(vscode.join("mcp.json.bak")).unwrap();
+            fs::write(vscode.join("mcp.json"), "{}").unwrap();
+        }
+        let out = cli(root)
+            .args(["install", "vscode", "My Vault", "--auto-update"])
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert_eq!(fs::read_to_string(&binary).unwrap(), "previous");
+        assert!(marker.exists() && pending.exists());
+    }
+}
+
+#[test]
+fn uninstall_waits_for_an_in_progress_installation() {
+    let dir = home();
+    let root = dir.path();
+    ok(cli(root)
+        .args(["install", "cursor", "My Vault"])
+        .output()
+        .unwrap());
+    let cache = if cfg!(target_os = "macos") {
+        "Library/Caches"
+    } else {
+        "cache"
+    };
+    let lock = fs::File::open(root.join(cache).join("obsidian-mcp-rs/update.lock")).unwrap();
+    lock.lock().unwrap();
+    let mut child = cli(root)
+        .args(["uninstall", "cursor", "--force"])
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    let waiting = child.try_wait().unwrap().is_none();
+    drop(lock);
+    assert!(child.wait().unwrap().success());
+    assert!(waiting);
+    assert!(
+        !fs::read_to_string(root.join(".cursor/mcp.json"))
+            .unwrap()
+            .contains("obsidian")
+    );
+}

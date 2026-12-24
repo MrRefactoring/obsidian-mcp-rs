@@ -492,6 +492,28 @@ fn build_opencode(launch: &Launch) -> Value {
     json!({ "type": "local", "command": launch.argv().into_iter().map(Value::from).collect::<Vec<_>>() })
 }
 
+pub(super) fn check_destination(path: &Path) -> Result<()> {
+    for file in [path.to_owned(), backup_path(path)] {
+        if file.try_exists()? {
+            anyhow::ensure!(file.is_file(), "Expected a file at {}", file.display());
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&file)
+                .with_context(|| format!("Cannot write {}", file.display()))?;
+        } else {
+            if let Some(parent) = file.ancestors().skip(1).find(|p| p.exists()) {
+                anyhow::ensure!(
+                    parent.is_dir() && !parent.metadata()?.permissions().readonly(),
+                    "Cannot create files under {}",
+                    parent.display()
+                );
+            }
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// Create parent dirs, back up any existing file, then write `content`.
 /// Shared by every backend so the dir/backup/write dance lives in one place.
 ///

@@ -195,8 +195,7 @@ pub fn run_install(args: InstallArgs) -> Result<()> {
             if targets.is_empty() {
                 bail!("No config path found for this client on your system.");
             }
-            let _guard = installation_guard(args.dry_run)?;
-            let launch = prepare_launch(
+            install_selected(
                 targets.iter(),
                 args.force,
                 &vaults,
@@ -204,21 +203,7 @@ pub fn run_install(args: InstallArgs) -> Result<()> {
                 &args.write_folders,
                 args.dry_run,
                 args.consent(),
-            )?;
-            let mut wrote_any = false;
-            for target in &targets {
-                wrote_any |= install_one(target, &launch, args.dry_run, args.force)?;
-            }
-            // Telling the user to restart when we changed nothing is how someone
-            // re-running with --no-edit came away believing they were read-only.
-            if wrote_any {
-                println!();
-                println!(
-                    "{} Restart your AI client(s) for changes to take effect.",
-                    style("→").cyan()
-                );
-            }
-            Ok(())
+            )
         }
     }
 }
@@ -229,6 +214,7 @@ pub fn run_uninstall(args: UninstallArgs) -> Result<()> {
             "Warning: connections in other projects cannot be detected and may stop working. Check them before removing the shared binary."
         );
     }
+    let _guard = installation_guard(args.dry_run)?;
     match &args.client {
         None if args.remove_binary => remove_binary_if_unused(args.dry_run, &[]),
         None => interactive_uninstall(args.dry_run, args.force),
@@ -276,7 +262,6 @@ fn points_at_installed_server(command: Option<&str>) -> bool {
 /// it never referenced this copy, so keeping the copy for its sake preserves a
 /// file nothing will ever launch.
 fn remove_binary_if_unused(dry_run: bool, selected: &[InstallTarget]) -> Result<()> {
-    let _guard = installation_guard(dry_run)?;
     let stable = binary::stable_path().context("Cannot locate shared server")?;
     let command = stable.to_string_lossy();
     for target in all_targets() {
@@ -665,8 +650,7 @@ fn interactive_install(
         println!();
     }
 
-    let _guard = installation_guard(dry_run)?;
-    let launch = prepare_launch(
+    install_selected(
         chosen.iter().map(|&i| &targets[i]),
         force,
         &vaults,
@@ -674,22 +658,7 @@ fn interactive_install(
         write_folders,
         dry_run,
         consent,
-    )?;
-    let mut wrote_any = false;
-    for &i in &chosen {
-        if install_one(&targets[i], &launch, dry_run, force)? {
-            wrote_any = true;
-        }
-    }
-
-    if wrote_any {
-        println!();
-        println!(
-            "{} Restart your AI client(s) for changes to take effect.",
-            style("→").cyan()
-        );
-    }
-    Ok(())
+    )
 }
 
 // ── Interactive uninstall wizard ──────────────────────────────────────────────
@@ -798,15 +767,16 @@ fn settle_consent(choice: Consent) -> Result<bool> {
 /// A dry run copies nothing but still reports the path a real run would write,
 /// because a preview that shows something other than what would happen is worse
 /// than no preview.
-fn prepare_launch<'a>(
-    targets: impl Iterator<Item = &'a InstallTarget>,
+fn install_selected<'a>(
+    targets: impl Iterator<Item = &'a InstallTarget> + Clone,
     force: bool,
     vaults: &[PathBuf],
     no_edit: bool,
     write_folders: &[String],
     dry_run: bool,
     consent: Consent,
-) -> Result<Launch> {
+) -> Result<()> {
+    let _guard = installation_guard(dry_run)?;
     let pinned_rules = VaultManager::new(vaults.to_vec())
         .with_write_folders(write_folders)?
         .pinned_write_folder_rules(write_folders)?;
@@ -817,9 +787,14 @@ fn prepare_launch<'a>(
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
     let launch = Launch::new(&binary_path, &vault_strings, no_edit, &pinned_rules);
-    for target in targets {
+    for target in targets.clone() {
         validate_install(target, no_edit, write_folders, force)?;
-        checked_write(target, &launch, true, force)?;
+        if matches!(
+            checked_write(target, &launch, true, force)?,
+            WriteOutcome::DryRun { .. }
+        ) {
+            writer::check_destination(&target.config_path)?;
+        }
     }
     if !dry_run {
         update::discard_pending(&binary_path)?;
@@ -830,6 +805,12 @@ fn prepare_launch<'a>(
             style("✓").green(),
             style(display_path(&installed)).cyan()
         );
+    }
+    let mut wrote_any = false;
+    for target in targets {
+        wrote_any |= install_one(target, &launch, dry_run, force)?;
+    }
+    if !dry_run {
         if settle_consent(consent)? {
             println!(
                 "  {} it will replace itself with new releases, {}",
@@ -844,7 +825,16 @@ fn prepare_launch<'a>(
             );
         }
     }
-    Ok(launch)
+    // Telling the user to restart when we changed nothing is how someone
+    // re-running with --no-edit came away believing they were read-only.
+    if wrote_any {
+        println!();
+        println!(
+            "{} Restart your AI client(s) for changes to take effect.",
+            style("→").cyan()
+        );
+    }
+    Ok(())
 }
 
 fn checked_write(
@@ -1379,7 +1369,7 @@ mod tests {
         };
         let original = r#"{"mcpServers":{"obsidian":{"command":"custom"}}}"#;
         std::fs::write(&second.config_path, original).unwrap();
-        let result = prepare_launch(
+        let result = install_selected(
             [&first, &second].into_iter(),
             false,
             &[dir.path().to_path_buf()],
