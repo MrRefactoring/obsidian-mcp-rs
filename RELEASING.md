@@ -86,3 +86,30 @@ with the same flags to return, then call `list_vaults`. Do not force a conflict 
 folder-restricted connections to versions without those restrictions. Older installers can
 leave a staged update in place. Resolve it before rollback. Pinning the npm installer alone
 does not pin an installed server. Explicit `update` still works when automatic checks are off.
+
+## Official MCP Registry gate
+
+The checked-in [manifest](server.json) tracks the tree. Published npm 0.9.0 lacks
+`mcpName` and **cannot be used for this listing**. Prepare a new version first.
+The [official quickstart](https://modelcontextprotocol.io/registry/quickstart)
+requires matching npm ownership metadata. No registry publication runs in CI.
+
+1. Run `node scripts/check-registry.mjs` and `mcp-publisher validate server.json`
+   using a verified [publisher release](https://github.com/modelcontextprotocol/registry/releases).
+   Test locally packed wrapper and platform packages with a fresh cache.
+2. After an approved npm release, check `npm view obsidian-mcp-rs@VERSION version mcpName dist.integrity`,
+   the actual tarball, provenance and all seven binaries. Replace VERSION with the exact release.
+3. On Node 22, test `npx -y obsidian-mcp-rs@VERSION --no-edit "/absolute/path/Demo"`.
+   In another clean profile, import the metadata through a real registry consumer.
+   Verify the final argument array contains the literal flag followed by one absolute
+   directory, including spaces and Unicode. Cancelled or empty input must stop setup.
+   This launches stdio directly. Never use `install` as a server argument or rewrite
+   persistent installer configs to use npx.
+4. In both profiles check the negotiated version, 12 read-only tools for the current
+   catalog, [marker and preview](docs/workflows.md), denied writes, unchanged files,
+   clean shutdown and restart. Block publication if a consumer drops the flag.
+5. Check the [registry record](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.MrRefactoring%2Fobsidian-mcp-rs).
+   Only after separate maintainer approval, the namespace owner can run
+   `mcp-publisher login github` and `mcp-publisher publish` for a new version.
+   Verify the exact name, version and arguments through the API and repeat the consumer test.
+   Correct a published mistake with a new version.

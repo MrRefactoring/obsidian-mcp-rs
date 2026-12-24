@@ -1,5 +1,6 @@
 {
   "name": "obsidian-mcp-rs",
+  "mcpName": "io.github.MrRefactoring/obsidian-mcp-rs",
   "version": "0.9.0",
   "description": "Local Obsidian MCP server for Claude, Codex and Cursor. Search vaults, review tasks and preview wikilink and Canvas changes without a plugin.",
   "keywords": [

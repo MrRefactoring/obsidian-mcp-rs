@@ -46,6 +46,7 @@ jobs:
               exit 1
             fi
           done
+          node scripts/check-registry.mjs "$want"
           echo "tag, Cargo.toml and all npm packages agree on $want"
 
       - name: Refuse to start a release we cannot finish

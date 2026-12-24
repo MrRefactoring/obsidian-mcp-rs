@@ -73,6 +73,9 @@ done
 echo "Updating package-lock.json..."
 (cd npm/obsidian-mcp-rs && npm install --package-lock-only --silent)
 
+sed -i '' "s/\"version\": \"$CURRENT_VERSION\"/\"version\": \"$NEW_VERSION\"/" server.json
+node scripts/check-registry.mjs "$NEW_VERSION"
+
 # ── 4. CHANGELOG.md — ensure entry exists ──────────────────────────────────────
 TODAY=$(date +%Y-%m-%d)
 if grep -q "\[${NEW_VERSION}\]" CHANGELOG.md; then
@@ -118,5 +121,5 @@ echo ""
 echo "Done. Next steps:"
 echo "  1. Fill in CHANGELOG.md entry for v$NEW_VERSION"
 echo "  2. Review: git diff"
-echo "  3. Commit: git add -A && git commit -m 'chore: release v$NEW_VERSION'"
-echo "  4. Tag:    git tag v$NEW_VERSION && git push origin master --tags"
+echo "  3. Stage only release files and open a release PR for review."
+echo "  4. Follow RELEASING.md after approval and merge."
