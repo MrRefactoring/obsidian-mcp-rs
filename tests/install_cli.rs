@@ -270,3 +270,59 @@ fn list_distinguishes_configuration_from_access_and_connection() {
     fs::write(&file, json.to_string()).unwrap();
     assert!(list().contains("access unknown"));
 }
+
+#[test]
+fn explicit_cleanup_checks_secondary_files_legacy_and_global_connections() {
+    let dir = home();
+    let root = dir.path();
+    ok(cli(root)
+        .args(["install", "cursor", "My Vault", "--no-auto-update"])
+        .output()
+        .unwrap());
+    let binary = cursor(root);
+    let marker = binary.parent().unwrap().with_file_name("no-auto-update");
+    ok(cli(root)
+        .args(["uninstall", "cursor", "--force"])
+        .output()
+        .unwrap());
+    let cleanup = || {
+        cli(root)
+            .args(["uninstall", "--remove-binary", "--force"])
+            .output()
+            .unwrap()
+    };
+    let command =
+        serde_json::json!({"type":"local","command":[binary,"--no-edit",root.join("My Vault")]});
+    let owned = serde_json::json!({"mcp":{"obsidian":{"type":"local","command":["custom"]}}});
+    fs::write(root.join("opencode.json"), owned.to_string()).unwrap();
+    let alias = serde_json::json!({"mcp":{"alternate": command}});
+    for (name, value) in [
+        ("opencode.jsonc", alias.to_string()),
+        (".opencode.json", alias.to_string()),
+        ("opencode.jsonc", "{".to_owned()),
+    ] {
+        let path = root.join(name);
+        fs::write(&path, &value).unwrap();
+        assert!(!cleanup().status.success(), "{name}");
+        assert!(binary.is_file() && marker.exists());
+        assert_eq!(fs::read_to_string(&path).unwrap(), value);
+        fs::remove_file(path).unwrap();
+    }
+    ok(cli(root)
+        .args(["install", "cursor", "--global", "My Vault"])
+        .output()
+        .unwrap());
+    assert!(!cleanup().status.success());
+    assert!(binary.is_file() && marker.exists());
+    ok(cli(root)
+        .args([
+            "uninstall",
+            "cursor",
+            "--global",
+            "--remove-binary",
+            "--dry-run",
+        ])
+        .output()
+        .unwrap());
+    assert!(binary.is_file() && marker.exists());
+}

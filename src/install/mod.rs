@@ -238,7 +238,9 @@ pub fn run_uninstall(args: UninstallArgs) -> Result<()> {
                 bail!("No config path found for this client on your system.");
             }
             for target in &targets {
-                uninstall_one(target, args.dry_run, args.force)?;
+                if !uninstall_one(target, args.dry_run, args.force)? {
+                    return Ok(());
+                }
             }
             if args.remove_binary {
                 remove_binary_if_unused(args.dry_run, &targets)?;
@@ -275,13 +277,21 @@ fn points_at_installed_server(command: Option<&str>) -> bool {
 /// file nothing will ever launch.
 fn remove_binary_if_unused(dry_run: bool, selected: &[InstallTarget]) -> Result<()> {
     let _guard = installation_guard(dry_run)?;
+    let stable = binary::stable_path().context("Cannot locate shared server")?;
+    let command = stable.to_string_lossy();
     for target in all_targets() {
         clients::validate_target(&target)?;
-        for path in std::iter::once(target.config_path.clone()).chain(legacy_path(&target)) {
+        for path in clients::cleanup_paths(&target)?
+            .into_iter()
+            .chain(legacy_path(&target))
+        {
             if !path.try_exists()? {
                 continue;
             }
-            let removing = dry_run && selected.iter().any(|t| t.config_path == path);
+            let removing = dry_run
+                && selected
+                    .iter()
+                    .any(|t| t.config_path == path || binary::is_same_file(&t.config_path, &path));
             let status = check_status(&path, &target.format);
             let uses_server = match status {
                 InstallStatus::Installed { command } => {
@@ -293,13 +303,11 @@ fn remove_binary_if_unused(dry_run: bool, selected: &[InstallTarget]) -> Result<
                 ),
                 _ => false,
             };
-            let text = std::fs::read_to_string(&path)?;
-            let stable = binary::stable_path().context("Cannot locate shared server")?;
-            let references = text
-                .replace("\\\\", "\\")
-                .matches(stable.to_string_lossy().as_ref())
-                .count();
-            if (uses_server && !removing) || references > usize::from(removing && uses_server) {
+            let mut text = std::fs::read_to_string(&path)?.replace("\\\\", "\\");
+            if removing && uses_server {
+                text = text.replacen(command.as_ref(), "", 1);
+            }
+            if (uses_server && !removing) || text.contains(command.as_ref()) {
                 bail!(
                     "{} may still use the shared binary. Remove its connection first.",
                     display_path(&path)
@@ -916,7 +924,7 @@ fn install_one(
     }
 }
 
-fn uninstall_one(target: &InstallTarget, dry_run: bool, force: bool) -> Result<()> {
+fn uninstall_one(target: &InstallTarget, dry_run: bool, force: bool) -> Result<bool> {
     let pd = display_path(&target.config_path);
 
     clients::validate_target(target)?;
@@ -930,7 +938,7 @@ fn uninstall_one(target: &InstallTarget, dry_run: bool, force: bool) -> Result<(
             .interact()?;
         if !ok {
             println!("  {} {} — skipped", style("○").dim(), target.name);
-            return Ok(());
+            return Ok(false);
         }
     }
 
@@ -969,7 +977,7 @@ fn uninstall_one(target: &InstallTarget, dry_run: bool, force: bool) -> Result<(
         ),
     }
 
-    Ok(())
+    Ok(true)
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────

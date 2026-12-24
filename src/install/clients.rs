@@ -525,11 +525,7 @@ fn opencode_target(dir: PathBuf, is_local: bool) -> InstallTarget {
 
 pub(super) fn validate_target(target: &InstallTarget) -> anyhow::Result<()> {
     if target.kind == ClientKind::OpenCode {
-        let dir = if target.is_local {
-            std::env::current_dir()?
-        } else {
-            opencode_global_dir().ok_or_else(|| anyhow::anyhow!("No OpenCode config directory"))?
-        };
+        let dir = opencode_dir(target.is_local)?;
         anyhow::ensure!(
             opencode_path(&dir, target.is_local)? == target.config_path,
             "OpenCode configuration changed. Check opencode debug config and retry."
@@ -538,15 +534,37 @@ pub(super) fn validate_target(target: &InstallTarget) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn opencode_path(dir: &std::path::Path, local: bool) -> anyhow::Result<PathBuf> {
+fn opencode_files(dir: &std::path::Path, local: bool) -> Vec<PathBuf> {
     let mut files = vec![dir.join("opencode.json"), dir.join("opencode.jsonc")];
     if local {
         files.push(dir.join(".opencode/opencode.json"));
         files.push(dir.join(".opencode/opencode.jsonc"));
     }
+    files
+}
+
+pub(super) fn cleanup_paths(target: &InstallTarget) -> anyhow::Result<Vec<PathBuf>> {
+    if target.kind != ClientKind::OpenCode {
+        return Ok(vec![target.config_path.clone()]);
+    }
+    Ok(opencode_files(
+        &opencode_dir(target.is_local)?,
+        target.is_local,
+    ))
+}
+
+fn opencode_dir(local: bool) -> anyhow::Result<PathBuf> {
+    if local {
+        Ok(std::env::current_dir()?)
+    } else {
+        opencode_global_dir().ok_or_else(|| anyhow::anyhow!("No OpenCode config directory"))
+    }
+}
+
+fn opencode_path(dir: &std::path::Path, local: bool) -> anyhow::Result<PathBuf> {
     let mut existing = Vec::new();
     let mut owners = Vec::new();
-    for file in files {
+    for file in opencode_files(dir, local) {
         if file.try_exists()? {
             if super::writer::opencode_has_entry(&file)? {
                 owners.push(file.clone());
