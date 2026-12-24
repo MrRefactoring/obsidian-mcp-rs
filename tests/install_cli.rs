@@ -90,3 +90,40 @@ fn opencode_refuses_ambiguous_documents_and_duplicate_keys_even_with_force() {
         assert_eq!(fs::read_to_string(&jsonc).unwrap(), "{}");
     }
 }
+
+#[test]
+fn legacy_opencode_is_reported_but_never_activated_or_deleted() {
+    let dir = home();
+    let root = dir.path();
+    let legacy = root.join(".opencode.json");
+    let original = r#"{"mcp":{"obsidian":{"command":["custom"],"enabled":false}}}"#;
+    fs::write(&legacy, original).unwrap();
+    let current = root.join("opencode.jsonc");
+    fs::write(&current, "{\n // original\n}").unwrap();
+    for args in [
+        vec!["list"],
+        vec!["install", "opencode", "My Vault", "--dry-run"],
+    ] {
+        let out = cli(root).args(&args).output().unwrap();
+        assert_eq!(out.status.success(), args[0] == "list");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("Legacy OpenCode"));
+    }
+    for _ in 0..2 {
+        ok(cli(root)
+            .args(["install", "opencode", "My Vault", "--no-edit"])
+            .output()
+            .unwrap());
+    }
+    let content = fs::read_to_string(&current).unwrap();
+    assert_eq!(content.matches("\"obsidian\"").count(), 1);
+    assert!(content.contains("--no-edit") && !content.contains("custom"));
+    assert_eq!(
+        fs::read_to_string(root.join("opencode.jsonc.bak")).unwrap(),
+        "{\n // original\n}"
+    );
+    ok(cli(root)
+        .args(["uninstall", "opencode", "--force"])
+        .output()
+        .unwrap());
+    assert_eq!(fs::read_to_string(legacy).unwrap(), original);
+}

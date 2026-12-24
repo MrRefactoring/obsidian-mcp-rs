@@ -104,6 +104,59 @@ pub struct UninstallArgs {
 
 // ── Public entry points ───────────────────────────────────────────────────────
 
+fn legacy_path(target: &InstallTarget) -> Option<PathBuf> {
+    if target.kind != ClientKind::OpenCode {
+        return None;
+    }
+    let dir = if target.is_local {
+        std::env::current_dir().ok()?
+    } else {
+        dirs::home_dir()?
+    };
+    Some(dir.join(".opencode.json"))
+}
+
+fn report_legacy(target: &InstallTarget) -> bool {
+    let Some(path) = legacy_path(target) else {
+        return false;
+    };
+    if matches!(
+        check_status(&path, &target.format),
+        InstallStatus::NotInstalled | InstallStatus::FileNotFound
+    ) {
+        return false;
+    }
+    eprintln!(
+        "Legacy OpenCode file {} left untouched. Review permissions and reinstall explicitly in {}.",
+        display_path(&path),
+        display_path(&target.config_path)
+    );
+    true
+}
+
+fn validate_install(
+    target: &InstallTarget,
+    no_edit: bool,
+    folders: &[String],
+    force: bool,
+) -> Result<()> {
+    clients::validate_target(target)?;
+    if report_legacy(target)
+        && !no_edit
+        && folders.is_empty()
+        && !force
+        && !matches!(
+            check_status(&target.config_path, &target.format),
+            InstallStatus::Installed { .. }
+        )
+    {
+        bail!(
+            "Choose --no-edit, --write-folder or explicitly allow unrestricted writes with --force."
+        );
+    }
+    Ok(())
+}
+
 pub fn run_install(args: InstallArgs) -> Result<()> {
     match &args.client {
         None => interactive_install(
@@ -128,7 +181,7 @@ pub fn run_install(args: InstallArgs) -> Result<()> {
                 bail!("No config path found for this client on your system.");
             }
             for target in &targets {
-                clients::validate_target(target)?;
+                validate_install(target, args.no_edit, &args.write_folders, args.force)?;
             }
             let launch = prepare_launch(
                 &vaults,
@@ -244,6 +297,7 @@ pub fn run_list() -> Result<()> {
     let name_w = targets.iter().map(|t| t.name.len()).max().unwrap_or(20);
 
     for t in &targets {
+        report_legacy(t);
         if let Err(error) = clients::validate_target(t) {
             println!("  ! {} — {error}", t.name);
             continue;
@@ -512,7 +566,7 @@ fn interactive_install(
     }
 
     for &i in &chosen {
-        clients::validate_target(&targets[i])?;
+        validate_install(&targets[i], no_edit, write_folders, force)?;
     }
     let launch = prepare_launch(&vaults, no_edit, write_folders, dry_run, consent)?;
     let mut wrote_any = false;
