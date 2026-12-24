@@ -1,0 +1,87 @@
+# Preview a linked move with Obsidian closed
+
+Copy [Demo](examples/Demo) and [Reference](examples/Reference) from this repository into a temporary directory.
+Keep their names. Edit the code in Demo/Start.md yourself before connecting.
+Use only these copies and disable other file tools for this check.
+
+Start a local stdio server through your client's MCP settings. Set the command to the absolute
+path of the verified executable. Pass each argument separately, replacing both directories.
+
+```json
+["--no-edit", "/absolute/path/Demo", "/absolute/path/Reference"]
+```
+
+Alternatively use the [installer](../README.md) with both absolute paths.
+Restart the client and approve only the expected local command.
+Check the tool history for each prompt.
+
+1. “Use Obsidian MCP to list vaults and read Start.md in Demo. Return only the verification code.”
+   Confirm the actual `read_note` result matches your edit.
+2. “Find the active budget decision by filename or text. Compare it with the archived one and cite both sources.”
+   Use `search_notes` with `{"vault":"Demo","query":"budget","searchType":"both","frontmatter":{"status":"active"}}`.
+   The filename matches even though the body lacks the word. Read both notes. Demo/Budget.md line 5 says 12000 EUR.
+   Reference/Budget.md line 4 says 9000 EUR.
+3. “Which note links to the Plan heading? What label and Canvas card point there?”
+   Use `vault_links` with `query: "backlinks"`, then read Index.md line 1 for the label Costs.
+   `read_canvas` on Board.canvas identifies file node a.
+4. “Preview moving Budget.md to Archive/Forecast.md in Demo. Include indirect changes. Do not apply.”
+   Call `batch_move_notes` without a preview ID.
+
+```json
+{"moves":[{"sourceVault":"Demo","sourcePath":"Budget.md","destinationVault":"Demo","destinationPath":"Archive/Forecast.md"}]}
+```
+
+## Captured preview
+
+Selected fields from the published 0.9.0 stdio response, 2026-12-24.
+
+```json
+{
+  "applied": false,
+  "blockers": [],
+  "total": 3,
+  "changes": [
+    {
+      "description": null,
+      "destination": "Demo/Archive/Forecast.md",
+      "kind": "move",
+      "source": "Demo/Budget.md",
+      "status": "planned"
+    },
+    {
+      "description": null,
+      "destination": null,
+      "kind": "update_note_links",
+      "source": "Demo/Index.md",
+      "status": "planned"
+    },
+    {
+      "description": null,
+      "destination": null,
+      "kind": "update_canvas",
+      "source": "Demo/Board.canvas",
+      "status": "planned"
+    }
+  ]
+}
+```
+
+Two sessions with different verification codes produced the same three planned changes.
+All seven file paths and SHA-256 digests stayed unchanged. A filesystem client can inspect
+Markdown and JSON manually. Compare whether it finds both references before a move.
+
+## Weekly review
+
+“List open tasks due January 4–10, 2027 in Demo. Include the source line. Leave dates unchanged.”
+
+```json
+{"vault":"Demo","status":"todo","date":{"field":"due","match":"range","from":"2027-01-04","through":"2027-01-10"}}
+```
+
+`list_tasks` returned one result, Confirm venue, Week.md line 2. The completed brief and
+next week's quote are excluded. [More task workflows](task-workflows.md).
+
+For a separate editing experiment, make fresh copies and replace `--no-edit` with the two
+arguments `--write-folder` and `Demo=Inbox`. Only Demo/Inbox is writable. Both vaults
+are readable. Read Inbox/Scratch.md, request a single addition under Draft with the returned
+revision and inspect the diff. Never use your personal notes for the experiment.
