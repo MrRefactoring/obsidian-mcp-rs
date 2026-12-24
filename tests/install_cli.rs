@@ -127,3 +127,53 @@ fn legacy_opencode_is_reported_but_never_activated_or_deleted() {
         .unwrap());
     assert_eq!(fs::read_to_string(legacy).unwrap(), original);
 }
+
+fn cursor(root: &Path) -> std::path::PathBuf {
+    let config: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join(".cursor/mcp.json")).unwrap()).unwrap();
+    config["mcpServers"]["obsidian"]["command"]
+        .as_str()
+        .unwrap()
+        .into()
+}
+
+#[test]
+fn conflict_preserves_config_binary_and_consent() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = home();
+    let root = dir.path();
+    let install = [
+        "install",
+        "cursor",
+        "My Vault",
+        "--no-edit",
+        "--no-auto-update",
+    ];
+    ok(cli(root).args(install).output().unwrap());
+    let binary = cursor(root);
+    let marker = binary.parent().unwrap().with_file_name("no-auto-update");
+    let inode = binary.metadata().unwrap().ino();
+    let config = root.join(".cursor/mcp.json");
+    let original = fs::read(&config).unwrap();
+    for extra in [vec![], vec!["--dry-run"]] {
+        let out = cli(root)
+            .args(["install", "cursor", "My Vault", "--auto-update"])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--force"));
+        assert_eq!(fs::read(&config).unwrap(), original);
+        assert!(marker.exists());
+        assert_eq!(binary.metadata().unwrap().ino(), inode);
+    }
+    fs::remove_file(&binary).unwrap();
+    ok(cli(root).args(install).output().unwrap());
+    assert!(binary.is_file());
+    ok(cli(root)
+        .args(["install", "cursor", "My Vault", "--auto-update", "--force"])
+        .output()
+        .unwrap());
+    assert!(!marker.exists());
+    assert!(!fs::read_to_string(config).unwrap().contains("--no-edit"));
+}

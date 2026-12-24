@@ -180,10 +180,9 @@ pub fn run_install(args: InstallArgs) -> Result<()> {
             if targets.is_empty() {
                 bail!("No config path found for this client on your system.");
             }
-            for target in &targets {
-                validate_install(target, args.no_edit, &args.write_folders, args.force)?;
-            }
             let launch = prepare_launch(
+                targets.iter(),
+                args.force,
                 &vaults,
                 args.no_edit,
                 &args.write_folders,
@@ -565,10 +564,15 @@ fn interactive_install(
         println!();
     }
 
-    for &i in &chosen {
-        validate_install(&targets[i], no_edit, write_folders, force)?;
-    }
-    let launch = prepare_launch(&vaults, no_edit, write_folders, dry_run, consent)?;
+    let launch = prepare_launch(
+        chosen.iter().map(|&i| &targets[i]),
+        force,
+        &vaults,
+        no_edit,
+        write_folders,
+        dry_run,
+        consent,
+    )?;
     let mut wrote_any = false;
     for &i in &chosen {
         if install_one(&targets[i], &launch, dry_run, force)? {
@@ -693,7 +697,9 @@ fn settle_consent(choice: Consent) -> Result<bool> {
 /// A dry run copies nothing but still reports the path a real run would write,
 /// because a preview that shows something other than what would happen is worse
 /// than no preview.
-fn prepare_launch(
+fn prepare_launch<'a>(
+    targets: impl Iterator<Item = &'a InstallTarget>,
+    force: bool,
     vaults: &[PathBuf],
     no_edit: bool,
     write_folders: &[String],
@@ -703,10 +709,18 @@ fn prepare_launch(
     let pinned_rules = VaultManager::new(vaults.to_vec())
         .with_write_folders(write_folders)?
         .pinned_write_folder_rules(write_folders)?;
-    let binary_path = if dry_run {
-        binary::stable_path()
-            .context("no per-user data directory on this system to install the server into")?
-    } else {
+    let binary_path = binary::stable_path()
+        .context("no per-user data directory on this system to install the server into")?;
+    let vault_strings: Vec<String> = vaults
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    let launch = Launch::new(&binary_path, &vault_strings, no_edit, &pinned_rules);
+    for target in targets {
+        validate_install(target, no_edit, write_folders, force)?;
+        checked_write(target, &launch, true, force)?;
+    }
+    if !dry_run {
         let installed = binary::install()?;
         binary::ensure_installed(&installed)?;
         println!(
@@ -727,19 +741,29 @@ fn prepare_launch(
                 style("`obsidian-mcp-rs update`").cyan()
             );
         }
-        installed
-    };
+    }
+    Ok(launch)
+}
 
-    let vault_strings: Vec<String> = vaults
-        .iter()
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
-    Ok(Launch::new(
-        &binary_path,
-        &vault_strings,
-        no_edit,
-        &pinned_rules,
-    ))
+fn checked_write(
+    target: &InstallTarget,
+    launch: &Launch,
+    dry_run: bool,
+    force: bool,
+) -> Result<WriteOutcome> {
+    let outcome = write_entry(&target.config_path, &target.format, launch, dry_run, force)?;
+    if matches!(outcome, WriteOutcome::AlreadyInstalled { differs: true }) {
+        // The dangerous case, and the reason this branch exists: someone who
+        // gave the AI write access, thought better of it, and re-ran with
+        // --no-edit used to be told "already installed" and "restart your
+        // client" — and walked away believing they were read-only.
+        bail!(
+            "{} has different settings in {}. Review the existing permissions and use --force to replace the entry.",
+            target.name,
+            display_path(&target.config_path)
+        );
+    }
+    Ok(outcome)
 }
 
 /// Returns true if a file was actually written.
@@ -750,27 +774,7 @@ fn install_one(
     force: bool,
 ) -> Result<bool> {
     let pd = display_path(&target.config_path);
-    match write_entry(&target.config_path, &target.format, launch, dry_run, force)? {
-        WriteOutcome::AlreadyInstalled { differs } if differs => {
-            // The dangerous case, and the reason this branch exists: someone who
-            // gave the AI write access, thought better of it, and re-ran with
-            // --no-edit used to be told "already installed" and "restart your
-            // client" — and walked away believing they were read-only.
-            println!(
-                "  {} {}  {}",
-                style("!").yellow().bold(),
-                target.name,
-                style(format!(
-                    "already installed in {pd}, but with different settings than you asked for"
-                ))
-                .yellow()
-            );
-            println!(
-                "      {}",
-                style("nothing was changed — re-run with --force to replace that entry").dim()
-            );
-            Ok(false)
-        }
+    match checked_write(target, launch, dry_run, force)? {
         WriteOutcome::AlreadyInstalled { .. } => {
             println!(
                 "  {} {}  {}",
