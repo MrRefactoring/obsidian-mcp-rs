@@ -51,5 +51,5 @@ the vault's `.trash` if still present. Permanent deletion bypasses that folder. 
 
 The shared installed copy checks GitHub unless opted out. Reinstalling can replace it
 for every client. In 0.9.0, opting out does not cancel a previously staged replacement.
-The next version discards staged updates on reinstall or opt-out. Explicit manual updates
+Version 0.10.0 discards staged updates on reinstall or opt-out and checks the staged file against the saved SHA-256 before replacement. Incomplete staging from earlier versions is discarded. Explicit manual updates
 remain possible. See [rollback guidance](RELEASING.md#compatibility-gate-for-0x-releases).

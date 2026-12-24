@@ -1,9 +1,14 @@
 # Changelog
 
-## [Unreleased]
+## [0.10.0] - Unreleased
+
+### Changed
+
+- `list` now reports configured access separately from client recognition and actual tool calls. The new read-only walkthrough uses a sample vault and a linked move preview.
+- Reject ambiguous or unsupported config structures before editing. Use a standard `[mcp_servers]` table for Codex and an extensions list for Goose. Review disabled entries before explicitly replacing them.
+- Verify staged updates again at startup. Incomplete staging, including a file without a saved checksum from an older installer, is discarded. Manual update checks leave staged files alone.
 
 - Discard stale staged updates on reinstall or explicit cleanup. Startup now respects automatic update opt-out before applying a staged release.
-
 - **CLI change:** `uninstall [client]` keeps the shared binary and update preference, including with `--force`. Check all projects before explicit cleanup with `uninstall --remove-binary`. Use `--dry-run` to preview. Visible connections or unreadable configs block cleanup. Reinstall reuses an identical executable.
 - Conflicting installs now exit nonzero before replacing the binary or changing auto-update. Check the existing entry before using `--force`.
 - OpenCode uses project or user `opencode.json` or `opencode.jsonc`. Review legacy `.opencode.json` manually and reinstall with explicit permissions. Legacy files are left untouched.

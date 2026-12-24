@@ -118,14 +118,14 @@ To go back to an older release, install it with auto-update off — `npx obsidia
 
 **On Windows, quit your AI clients before running `install`.** Windows refuses to overwrite a running executable; if a client still has the server open the installer will say so and ask you to close it. (`update` is not affected — it renames rather than overwrites.)
 
-In the next release, `uninstall` removes the selected connection and keeps the shared binary and update preference, even with `--force`. Preview cleanup with `uninstall --remove-binary --dry-run`. Only run `uninstall --remove-binary` after checking other projects. Known connections block cleanup, but other projects can be invisible. Version 0.9.0 can delete the binary automatically.
+From 0.10.0, `uninstall` removes the selected connection and keeps the shared binary and update preference, even with `--force`. Preview cleanup with `uninstall --remove-binary --dry-run`. Only run `uninstall --remove-binary` after checking other projects. Known connections block cleanup, but other projects can be invisible. Version 0.9.0 can delete the binary automatically.
 
 ### Upgrading from a config written before 0.7.0
 
 Everything above describes a config `install` wrote for you. If yours predates 0.7.0 it holds `npx -y obsidian-mcp-rs`, or a resolved path into npm's `_npx` cache, and **re-running `install` will not replace it.**
 
 Version 0.9.0 can report success and replace the shared copy even if it skips a conflicting entry.
-The next installer exits nonzero before changing the binary or update preference on a conflict.
+The 0.10.0 installer exits nonzero before changing the binary or update preference on a conflict.
 Use `list` to review the path, scope and permissions. The new `configured` label only confirms a config entry.
 Back up the original file. The installer also saves `<config>.bak` before editing an existing file.
 Use `--force` only after reviewing the entry it will replace. For a read-only Claude Code project:

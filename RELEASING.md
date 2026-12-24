@@ -38,7 +38,7 @@ and disable publishing through bypass-2FA tokens in the package settings. Do not
 Prepare the release on a separate branch:
 
 ```bash
-./scripts/prepare-release.sh 0.8.1
+./scripts/prepare-release.sh 0.10.0
 ```
 
 The script aligns Cargo, the eight npm packages, `optionalDependencies`, and the
@@ -60,6 +60,9 @@ Run the published package under Node.js 22 with a separate npm cache and test va
 Check `--version`, MCP initialize, tools/list, and read_note, and confirm stdout has
 no diagnostics. Do not run a test `install` against personal configurations.
 
+Before retrying a partial publication, verify each existing version against the original
+release checksums, npm provenance and expected wrapper metadata. Stop on a registry
+lookup failure or mismatch. Never replace a release asset to match a different rebuild.
 After fixing a failure, rerun the failed jobs in the existing workflow. Already
 published versions are skipped. Actions artifacts are retained for one day; if they
 have expired, a rebuild is required.

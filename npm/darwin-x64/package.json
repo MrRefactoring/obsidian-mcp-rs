@@ -1,6 +1,6 @@
 {
   "name": "@obsidian-mcp-rs/darwin-x64",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "macOS x64 (Intel) binary for obsidian-mcp-rs. Install obsidian-mcp-rs instead of this platform package.",
   "repository": {
     "type": "git",

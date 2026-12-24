@@ -34,7 +34,7 @@ install and uninstall for each listed scope. Other OS and app versions need inde
 0.9.0 writes legacy `.opencode.json` files that 2.2.6 ignored. For that release use
 [manual configuration](https://opencode.ai/docs/mcp-servers/) with a local command array
 containing the absolute server path, `--no-edit` and the absolute vault path.
-The next installer uses `opencode.json` or `opencode.jsonc` in the project (including existing
+The 0.10.0 installer uses `opencode.json` or `opencode.jsonc` in the project (including existing
 files under `.opencode/`) or `$XDG_CONFIG_HOME/opencode/` (default `~/.config/opencode/`).
 Review the legacy file, reinstall explicitly with `--no-edit` and verify before retiring the old key.
 Never delete unrelated settings. Resolve ambiguous files with `opencode debug config` locally.
