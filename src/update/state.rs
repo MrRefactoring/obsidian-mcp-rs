@@ -85,6 +85,19 @@ mod tests {
     }
 
     #[test]
+    fn update_stamp_normalizes_offsets_and_preserves_fractional_precision() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("stamp");
+        for fraction in ["", ".120", ".123400", ".123456700"] {
+            let when = at(&format!("2024-03-01T01:00:00{fraction}+02:00"));
+            record_at(&file, None, when);
+            let text = std::fs::read_to_string(&file).unwrap();
+            assert!(text.contains(&format!("2024-02-29T23:00:00{fraction}+00:00")));
+            assert_eq!(parse(&text).unwrap().checked_at, when);
+        }
+    }
+
+    #[test]
     fn a_check_round_trips_through_the_file_format() {
         let text = r#"{"checked_at":"2026-09-01T00:00:00+00:00","latest":"0.8.0"}"#;
         let check = parse(text).unwrap();

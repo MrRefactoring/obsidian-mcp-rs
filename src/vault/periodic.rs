@@ -488,6 +488,17 @@ mod tests {
     }
 
     #[test]
+    fn calendar_steps_clamp_month_ends_and_cross_leap_days() {
+        let leap = d("2024-02-29");
+        assert_eq!(Period::Monthly.step_back(d("2024-03-31"), 1), Some(leap));
+        assert_eq!(Period::Yearly.step_back(leap, 1), Some(d("2023-02-28")));
+        assert_eq!(Period::Daily.step_back(d("2024-03-01"), 1), Some(leap));
+        assert_eq!(render("dddd, MMMM Do", leap), "Thursday, February 29th");
+        assert!(parse_date("2023-02-29").is_err());
+        assert!(parse_date("2024-02-29T12:00:00Z").is_err());
+    }
+
+    #[test]
     fn parse_date_rejects_nonsense() {
         assert!(parse_date("yesterday").is_err());
         assert!(parse_date("2026-13-01").is_err());
