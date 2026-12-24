@@ -67,3 +67,22 @@ have expired, a rebuild is required.
 Auto-update starts distributing a release 48 hours after the GitHub Release is
 published. To withdraw a release, mark it as a prerelease: installed servers follow
 `releases/latest` in both directions.
+
+## Compatibility gate for 0.x releases
+
+Keep patch releases compatible with existing tool names, required arguments and access rules.
+For an incompatible change, bump the minor version and put the migration map, affected scripts,
+permissions and rollback commands at the top of both the changelog and GitHub release.
+Compare published and candidate `tools/list` responses in both modes. Rehearse a real call
+after upgrade and rollback on a disposable vault. Stop if a connection gains write access.
+
+For 0.8.1 → 0.9.0, use the [15 tool renames](CHANGELOG.md#090---2026-11-18).
+Restart the client and refresh its tool cache. Update allowlists and saved prompts too.
+To roll back a compatible read-only Cursor connection, quit **all** clients, review the
+shared copy and any pending update, then run
+`npx -y obsidian-mcp-rs@0.8.1 install cursor --no-edit --no-auto-update "/absolute/vault"`.
+Check `list`, reconnect and call `list-available-vaults`. Reinstall the reviewed newer version
+with the same flags to return, then call `list_vaults`. Do not force a conflict or downgrade
+folder-restricted connections to versions without those restrictions. Older installers can
+leave a staged update in place. Resolve it before rollback. Pinning the npm installer alone
+does not pin an installed server. Explicit `update` still works when automatic checks are off.
