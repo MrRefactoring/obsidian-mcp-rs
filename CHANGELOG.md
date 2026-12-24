@@ -1,30 +1,45 @@
 # Changelog
 
-## [0.10.0] - Unreleased
+## [0.10.0] - 2026-12-24
 
-**Migration:** Treat a nonzero install status as a failure. Inspect existing entries
-before replacing them. Scripts that retire the shared server must now explicitly
-request `uninstall --remove-binary` after checking all projects.
+### Migration
 
-For a matching read-only Cursor connection, quit all clients and run
-`npx -y obsidian-mcp-rs@0.10.0 install cursor --no-edit --no-auto-update "/absolute/vault"`.
-To roll back, first clear pending updates using that same command, then run
-`npx -y obsidian-mcp-rs@0.9.0 install cursor --no-edit --no-auto-update "/absolute/vault"`.
-Both examples disable automatic updates for the shared installation. Keep your
-original scope, vaults and permission flags. Do not force a conflict or use the
-old uninstaller for configuration-only removal. Restart and verify a real
-`read_note` call. See [release guidance](RELEASING.md#compatibility-gate-for-0x-releases).
+Treat a nonzero install status as a failure. Check existing entries before you replace them.
+Scripts must now request `uninstall --remove-binary` to remove the shared server.
+Check all projects first. The installer cannot detect every connection.
+
+Close all clients. Keep the original scope, vaults and permissions.
+Use this command only for a matching read-only Cursor connection.
+Replace the sample path.
+
+```sh
+npx -y obsidian-mcp-rs@0.10.0 install cursor --no-edit --no-auto-update "/absolute/vault"
+```
+
+For rollback, first use the command above to clear pending updates.
+Then run this command with the same path.
+
+```sh
+npx -y obsidian-mcp-rs@0.9.0 install cursor --no-edit --no-auto-update "/absolute/vault"
+```
+
+Both commands disable automatic updates for the shared installation.
+Do not force a conflict. Do not use the older uninstaller to remove only a configuration.
+Restart the client. Check the connection with `read_note`.
+See [release guidance](RELEASING.md#compatibility-gate-for-0x-releases).
 
 ### Changed
 
-- `list` now reports configured access separately from client recognition and actual tool calls. The new read-only walkthrough uses a sample vault and a linked move preview.
-- Reject ambiguous or unsupported config structures before editing. Use a standard `[mcp_servers]` table for Codex and an extensions list for Goose. Review disabled entries before explicitly replacing them.
-- Verify staged updates again at startup. Incomplete staging, including a file without a saved checksum from an older installer, is discarded. Manual update checks leave staged files alone.
-
-- Discard stale staged updates on reinstall or explicit cleanup. Startup now respects automatic update opt-out before applying a staged release.
-- **CLI change:** `uninstall [client]` keeps the shared binary and update preference, including with `--force`. Check all projects before explicit cleanup with `uninstall --remove-binary`. Use `--dry-run` to preview. Visible connections or unreadable configs block cleanup. Reinstall reuses an identical executable.
-- Conflicting installs now exit nonzero before replacing the binary or changing auto-update. Check the existing entry before using `--force`.
-- OpenCode uses project or user `opencode.json` or `opencode.jsonc`. Review legacy `.opencode.json` manually and reinstall with explicit permissions. Legacy files are left untouched.
+- `list` reports the access settings. Check that the client recognizes the configuration. Test a real tool call.
+- The installer rejects ambiguous or unsupported configurations before any edit. Use a standard `[mcp_servers]` table for Codex and an extensions list for Goose. Check disabled entries before you replace them.
+- The server checks pending updates again at startup. It discards incomplete updates, including older files without a checksum. A manual update check leaves pending files intact.
+- A reinstall or explicit cleanup removes stale pending updates. The server checks the automatic update preference before it applies a pending update.
+- **CLI change:** `uninstall [client]` keeps the shared binary and the update preference, even with `--force`. Use `--dry-run` to preview removal. Known connections or unreadable configurations block binary removal. A reinstall reuses an identical executable.
+- An installation conflict stops the command before the installer replaces the binary or changes the update preference. Check the existing entry before you use `--force`.
+- OpenCode uses the project or user file, `opencode.json` or `opencode.jsonc`. The installer preserves legacy `.opencode.json` files. Check each legacy entry manually. Reinstall with explicit permissions.
+- This release updates Rust and npm dependencies. Rust 1.89 and Node.js 22 remain the minimum versions.
+- The [examples](docs/workflows.md) cover a read-only sample vault, a linked move preview, counts, task pages and reads by line number.
+- This release includes MCP Registry metadata. Registry publication requires separate approval.
 
 ## [0.9.0] - 2026-11-18
 
