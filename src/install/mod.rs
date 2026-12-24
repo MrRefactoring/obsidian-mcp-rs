@@ -1363,6 +1363,40 @@ mod tests {
     }
 
     #[test]
+    fn preflight_checks_later_selections_before_writing_any_target() {
+        let dir = TempDir::new().unwrap();
+        let first = InstallTarget {
+            kind: ClientKind::Cursor,
+            name: "First".into(),
+            config_path: dir.path().join("first.json"),
+            format: clients::ConfigFormat::Standard,
+            detected: true,
+            is_local: true,
+        };
+        let second = InstallTarget {
+            config_path: dir.path().join("second.json"),
+            ..first.clone()
+        };
+        let original = r#"{"mcpServers":{"obsidian":{"command":"custom"}}}"#;
+        std::fs::write(&second.config_path, original).unwrap();
+        let result = prepare_launch(
+            [&first, &second].into_iter(),
+            false,
+            &[dir.path().to_path_buf()],
+            true,
+            &[],
+            true,
+            Consent::Keep,
+        );
+        assert!(result.is_err_and(|e| e.to_string().contains("--force")));
+        assert!(!first.config_path.exists());
+        assert_eq!(
+            std::fs::read_to_string(second.config_path).unwrap(),
+            original
+        );
+    }
+
+    #[test]
     fn install_one_written_updates_existing() {
         let dir = TempDir::new().unwrap();
         let config = dir.path().join("conf.json");

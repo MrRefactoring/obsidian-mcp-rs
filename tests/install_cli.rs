@@ -114,6 +114,24 @@ fn legacy_opencode_is_reported_but_never_activated_or_deleted() {
             .output()
             .unwrap());
     }
+    fs::create_dir(root.join("source")).unwrap();
+    fs::write(root.join("source/New.md"), "example").unwrap();
+    let preview = cli(root)
+        .args([
+            "import-markdown",
+            "--client",
+            "opencode",
+            "--vault",
+            "My Vault",
+            "--source",
+            "source",
+            "--folder",
+            "Inbox",
+        ])
+        .output()
+        .unwrap();
+    let plan: serde_json::Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert!(plan["blockers"].to_string().contains("--no-edit"));
     let content = fs::read_to_string(&current).unwrap();
     assert_eq!(content.matches("\"obsidian\"").count(), 1);
     assert!(content.contains("--no-edit") && !content.contains("custom"));
@@ -152,6 +170,8 @@ fn conflict_preserves_config_binary_and_consent() {
     ok(cli(root).args(install).output().unwrap());
     let binary = cursor(root);
     let marker = binary.parent().unwrap().with_file_name("no-auto-update");
+    let pending = binary.with_extension("pending");
+    fs::write(&pending, "staged").unwrap();
     let inode = binary.metadata().unwrap().ino();
     let config = root.join(".cursor/mcp.json");
     let original = fs::read(&config).unwrap();
@@ -166,10 +186,12 @@ fn conflict_preserves_config_binary_and_consent() {
         assert_eq!(fs::read(&config).unwrap(), original);
         assert!(marker.exists());
         assert_eq!(binary.metadata().unwrap().ino(), inode);
+        assert!(pending.is_file());
     }
     fs::remove_file(&binary).unwrap();
     ok(cli(root).args(install).output().unwrap());
     assert!(binary.is_file());
+    assert!(!pending.exists());
     ok(cli(root)
         .args(["install", "cursor", "My Vault", "--auto-update", "--force"])
         .output()
