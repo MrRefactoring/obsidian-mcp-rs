@@ -199,7 +199,14 @@ pub fn install_pending() {
     if !pending.exists() {
         return;
     }
-    let _guard = update_guard();
+    let Some(_guard) = update_guard() else { return };
+    if !consent::is_enabled() || !matches_published_builds() {
+        let _ = discard_pending(&dest);
+        return;
+    }
+    if !pending.exists() {
+        return;
+    }
     match self_replace::self_replace(&pending) {
         Ok(()) => tracing::info!("installed the release staged by an earlier run"),
         Err(e) => tracing::debug!(error = %e, "could not install the staged release"),
@@ -307,8 +314,10 @@ fn installed_copy() -> std::result::Result<PathBuf, String> {
 }
 
 fn apply(source: &Source, release: &Release, to: Version, dest: &Path, swap: Swap) -> Result<()> {
-    let _guard = update_guard();
-
+    let _guard = update_guard().context("Cannot lock the installed server for update")?;
+    if swap == Swap::AtNextStart && (!consent::is_enabled() || !dest.exists()) {
+        bail!("Automatic update cancelled after installation changed");
+    }
     if binary::installed_version()
         .as_deref()
         .and_then(Version::parse)
@@ -352,6 +361,7 @@ fn apply(source: &Source, release: &Release, to: Version, dest: &Path, swap: Swa
             .with_context(|| format!("could not stage {}", pending.display()));
     }
 
+    discard_pending(dest)?;
     let outcome = self_replace::self_replace(&staged)
         .with_context(|| format!("could not replace {}", dest.display()));
     let _ = std::fs::remove_file(&staged);
@@ -412,6 +422,16 @@ fn download_path(dest: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+pub(crate) fn discard_pending(dest: &Path) -> Result<()> {
+    let path = pending_path(dest);
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(e).with_context(|| format!("Cannot discard staged update {}", path.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn pending_path(dest: &Path) -> PathBuf {
     let mut name = dest.as_os_str().to_owned();
     name.push(".pending");
@@ -422,7 +442,7 @@ fn lock_path() -> Option<PathBuf> {
     dirs::cache_dir().map(|d| d.join("obsidian-mcp-rs").join("update.lock"))
 }
 
-fn update_guard() -> Option<std::fs::File> {
+pub(crate) fn update_guard() -> Option<std::fs::File> {
     match lock_path() {
         Some(path) => {
             let guard = lock::lock_exclusive(&path);
@@ -436,7 +456,7 @@ fn update_guard() -> Option<std::fs::File> {
             guard
         }
         None => {
-            tracing::warn!("no cache directory for the update lock; updating without it");
+            tracing::warn!("no cache directory for the update lock");
             None
         }
     }

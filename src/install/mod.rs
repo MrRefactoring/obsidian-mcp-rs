@@ -163,6 +163,15 @@ fn validate_install(
     Ok(())
 }
 
+fn installation_guard(dry_run: bool) -> Result<Option<std::fs::File>> {
+    if dry_run {
+        return Ok(None);
+    }
+    Ok(Some(update::update_guard().context(
+        "Cannot lock the shared server. Check your cache directory.",
+    )?))
+}
+
 pub fn run_install(args: InstallArgs) -> Result<()> {
     match &args.client {
         None => interactive_install(
@@ -186,6 +195,7 @@ pub fn run_install(args: InstallArgs) -> Result<()> {
             if targets.is_empty() {
                 bail!("No config path found for this client on your system.");
             }
+            let _guard = installation_guard(args.dry_run)?;
             let launch = prepare_launch(
                 targets.iter(),
                 args.force,
@@ -264,6 +274,7 @@ fn points_at_installed_server(command: Option<&str>) -> bool {
 /// it never referenced this copy, so keeping the copy for its sake preserves a
 /// file nothing will ever launch.
 fn remove_binary_if_unused(dry_run: bool, selected: &[InstallTarget]) -> Result<()> {
+    let _guard = installation_guard(dry_run)?;
     for target in all_targets() {
         clients::validate_target(&target)?;
         for path in std::iter::once(target.config_path.clone()).chain(legacy_path(&target)) {
@@ -309,6 +320,9 @@ fn remove_binary_if_unused(dry_run: bool, selected: &[InstallTarget]) -> Result<
             );
         }
         return Ok(());
+    }
+    if let Some(path) = binary::stable_path() {
+        update::discard_pending(&path)?;
     }
     let removed = binary::uninstall()?;
     update::set_consent(true)?;
@@ -608,6 +622,7 @@ fn interactive_install(
         println!();
     }
 
+    let _guard = installation_guard(dry_run)?;
     let launch = prepare_launch(
         chosen.iter().map(|&i| &targets[i]),
         force,
@@ -764,6 +779,7 @@ fn prepare_launch<'a>(
         checked_write(target, &launch, true, force)?;
     }
     if !dry_run {
+        update::discard_pending(&binary_path)?;
         let installed = binary::install()?;
         binary::ensure_installed(&installed)?;
         println!(

@@ -738,3 +738,29 @@ fn a_release_staged_by_an_earlier_run_is_installed_at_the_next_start() {
     assert!(installed, "the staged release was never put in place");
     assert!(!pending.exists(), "the staged file was left behind");
 }
+
+#[cfg(all(unix, not(feature = "http")))]
+#[test]
+fn opting_out_discards_a_staged_release_before_it_can_replace_the_server() {
+    let it = install_into_a_temporary_home();
+    let pending = PathBuf::from(format!("{}.pending", it.exe.display()));
+    let before = std::fs::read(&it.exe).unwrap();
+    std::fs::write(&pending, replacement_binary()).unwrap();
+    std::fs::set_permissions(&pending, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let marker = data_local(&it.home).join("obsidian-mcp-rs/no-auto-update");
+    std::fs::write(&marker, b"").unwrap();
+    let vault = tempfile::tempdir().unwrap();
+    let start = || spawn_server(&it, "http://127.0.0.1:1", vault.path());
+    let a = start();
+    let b = start();
+    stop(a);
+    stop(b);
+    assert!(!pending.exists());
+    assert_eq!(
+        std::fs::metadata(&it.exe).unwrap().len(),
+        before.len() as u64
+    );
+    std::fs::remove_file(marker).unwrap();
+    stop(start());
+    assert!(std::fs::read(&it.exe).unwrap() == before);
+}
