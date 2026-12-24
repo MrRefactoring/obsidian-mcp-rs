@@ -14,9 +14,7 @@ use sha2::{Digest, Sha256};
 use crate::install::binary;
 use crate::vault::lock;
 
-pub(crate) use consent::{
-    forget as forget_consent, is_enabled as auto_update_enabled, set as set_consent,
-};
+pub(crate) use consent::{is_enabled as auto_update_enabled, set as set_consent};
 pub(crate) use source::{Release, Source};
 pub use target::asset_name;
 pub(crate) use version::Version;

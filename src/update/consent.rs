@@ -39,12 +39,6 @@ fn set_at(path: &std::path::Path, enabled: bool) -> Result<()> {
     std::fs::write(path, b"").with_context(|| format!("could not write {}", path.display()))
 }
 
-pub fn forget() {
-    if let Some(path) = marker_path() {
-        let _ = std::fs::remove_file(path);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

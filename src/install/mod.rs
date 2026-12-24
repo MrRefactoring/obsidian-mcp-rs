@@ -86,10 +86,10 @@ pub struct InstallArgs {
 
 #[derive(Debug, clap::Args)]
 pub struct UninstallArgs {
-    /// Target client. Omit to run the interactive wizard.
+    /// Target client. Omit for the wizard, or for cleanup alone with --remove-binary.
     pub client: Option<ClientKind>,
 
-    /// Target global config (for claude-code / cursor)
+    /// Target the global configuration
     #[arg(long, short = 'g')]
     pub global: bool,
 
@@ -100,6 +100,12 @@ pub struct UninstallArgs {
     /// Remove without a confirmation prompt
     #[arg(long)]
     pub force: bool,
+
+    #[arg(
+        long,
+        help = "Also delete the shared server and update preference. Other projects may still need it. Without this flag both are kept, even with --force."
+    )]
+    pub remove_binary: bool,
 }
 
 // ── Public entry points ───────────────────────────────────────────────────────
@@ -208,7 +214,13 @@ pub fn run_install(args: InstallArgs) -> Result<()> {
 }
 
 pub fn run_uninstall(args: UninstallArgs) -> Result<()> {
+    if args.remove_binary {
+        eprintln!(
+            "Warning: connections in other projects cannot be detected and may stop working. Check them before removing the shared binary."
+        );
+    }
     match &args.client {
+        None if args.remove_binary => remove_binary_if_unused(args.dry_run, &[]),
         None => interactive_uninstall(args.dry_run, args.force),
         Some(kind) => {
             let targets = resolve_targets(kind, args.global);
@@ -218,7 +230,9 @@ pub fn run_uninstall(args: UninstallArgs) -> Result<()> {
             for target in &targets {
                 uninstall_one(target, args.dry_run, args.force)?;
             }
-            remove_binary_if_unused(args.dry_run)?;
+            if args.remove_binary {
+                remove_binary_if_unused(args.dry_run, &targets)?;
+            }
             Ok(())
         }
     }
@@ -237,7 +251,9 @@ fn points_at_installed_server(command: Option<&str>) -> bool {
     let Some(stable) = binary::stable_path() else {
         return true;
     };
-    command.is_some_and(|cmd| Path::new(cmd) == stable)
+    command.is_some_and(|cmd| {
+        Path::new(cmd) == stable || binary::is_same_file(Path::new(cmd), &stable)
+    })
 }
 
 /// Delete the installed server once no client config still points at it.
@@ -247,16 +263,43 @@ fn points_at_installed_server(command: Option<&str>) -> bool {
 /// an uninstalled one. An entry that runs something else is not such a client:
 /// it never referenced this copy, so keeping the copy for its sake preserves a
 /// file nothing will ever launch.
-fn remove_binary_if_unused(dry_run: bool) -> Result<()> {
-    let still_used = all_targets().iter().any(|t| {
-        matches!(
-            check_status(&t.config_path, &t.format),
-            InstallStatus::Installed { command } if points_at_installed_server(command.as_deref())
-        )
-    });
-    if still_used {
-        return Ok(());
+fn remove_binary_if_unused(dry_run: bool, selected: &[InstallTarget]) -> Result<()> {
+    for target in all_targets() {
+        clients::validate_target(&target)?;
+        for path in std::iter::once(target.config_path.clone()).chain(legacy_path(&target)) {
+            if !path.try_exists()? {
+                continue;
+            }
+            let removing = dry_run && selected.iter().any(|t| t.config_path == path);
+            let status = check_status(&path, &target.format);
+            let uses_server = match status {
+                InstallStatus::Installed { command } => {
+                    command.is_none() || points_at_installed_server(command.as_deref())
+                }
+                InstallStatus::Unparseable => bail!(
+                    "Cannot check {}. Keeping the shared binary.",
+                    display_path(&path)
+                ),
+                _ => false,
+            };
+            let text = std::fs::read_to_string(&path)?;
+            let stable = binary::stable_path().context("Cannot locate shared server")?;
+            let references = text
+                .replace("\\\\", "\\")
+                .matches(stable.to_string_lossy().as_ref())
+                .count();
+            if (uses_server && !removing) || references > usize::from(removing && uses_server) {
+                bail!(
+                    "{} may still use the shared binary. Remove its connection first.",
+                    display_path(&path)
+                );
+            }
+        }
     }
+    println!(
+        "  {} the shared server and its auto-update preference",
+        if dry_run { "Would remove" } else { "Removing" }
+    );
     if dry_run {
         if let Some(path) = binary::stable_path().filter(|p| p.exists()) {
             println!(
@@ -267,8 +310,9 @@ fn remove_binary_if_unused(dry_run: bool) -> Result<()> {
         }
         return Ok(());
     }
-    if let Some(removed) = binary::uninstall()? {
-        update::forget_consent();
+    let removed = binary::uninstall()?;
+    update::set_consent(true)?;
+    if let Some(removed) = removed {
         println!(
             "  {} removed the server at {}",
             style("✓").green(),
@@ -641,7 +685,6 @@ fn interactive_uninstall(dry_run: bool, force: bool) -> Result<()> {
     for &i in &chosen {
         uninstall_one(&installed[i], dry_run, force)?;
     }
-    remove_binary_if_unused(dry_run)?;
 
     Ok(())
 }
@@ -1160,6 +1203,7 @@ mod tests {
     #[test]
     fn run_uninstall_direct_missing_client_ok() {
         let args = UninstallArgs {
+            remove_binary: false,
             client: Some(ClientKind::ClaudeCode),
             global: false,
             dry_run: true,
@@ -1192,6 +1236,7 @@ mod tests {
     #[test]
     fn run_uninstall_interactive_no_tty_returns_err() {
         let args = UninstallArgs {
+            remove_binary: false,
             client: None,
             global: false,
             dry_run: false,

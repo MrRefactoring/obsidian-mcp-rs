@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- **CLI change:** `uninstall [client]` keeps the shared binary and update preference, including with `--force`. Check all projects before explicit cleanup with `uninstall --remove-binary`. Use `--dry-run` to preview. Visible connections or unreadable configs block cleanup. Reinstall reuses an identical executable.
+- Conflicting installs now exit nonzero before replacing the binary or changing auto-update. Check the existing entry before using `--force`.
+- OpenCode uses project or user `opencode.json` or `opencode.jsonc`. Review legacy `.opencode.json` manually and reinstall with explicit permissions. Legacy files are left untouched.
+
 ## [0.9.0] - 2026-11-18
 
 ### Changed

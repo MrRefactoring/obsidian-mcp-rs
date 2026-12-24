@@ -158,7 +158,7 @@ To go back to an older release, install it with auto-update off — `npx obsidia
 
 **On Windows, quit your AI clients before running `install`.** Windows refuses to overwrite a running executable; if a client still has the server open the installer will say so and ask you to close it. (`update` is not affected — it renames rather than overwrites.)
 
-`uninstall` removes the binary too, once no client config still points at it.
+In the next release, `uninstall` removes the selected connection and keeps the shared binary and update preference, even with `--force`. Preview cleanup with `uninstall --remove-binary --dry-run`. Only run `uninstall --remove-binary` after checking other projects. Known connections block cleanup, but other projects can be invisible. Version 0.9.0 can delete the binary automatically.
 
 ### Upgrading from a config written before 0.7.0
 

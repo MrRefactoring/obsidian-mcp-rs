@@ -177,3 +177,73 @@ fn conflict_preserves_config_binary_and_consent() {
     assert!(!marker.exists());
     assert!(!fs::read_to_string(config).unwrap().contains("--no-edit"));
 }
+
+#[test]
+fn removing_one_project_keeps_the_other_running_and_reuses_the_copy() {
+    use std::{io::Write, os::unix::fs::MetadataExt, process::Stdio};
+    let dir = home();
+    let root = dir.path();
+    let second = root.join("second");
+    fs::create_dir(&second).unwrap();
+    let vault = root.join("My Vault");
+    fs::write(vault.join("marker.md"), "project-b-marker").unwrap();
+    let install = |cwd: &Path| {
+        ok(cli(root)
+            .current_dir(cwd)
+            .args(["install", "cursor", "--no-edit", "--no-auto-update"])
+            .arg(&vault)
+            .output()
+            .unwrap());
+    };
+    install(root);
+    let binary = cursor(root);
+    let inode = binary.metadata().unwrap().ino();
+    let marker = binary.parent().unwrap().with_file_name("no-auto-update");
+    install(&second);
+    ok(cli(root)
+        .args(["uninstall", "cursor", "--force"])
+        .output()
+        .unwrap());
+    assert!(marker.exists());
+    assert_eq!(cursor(&second).metadata().unwrap().ino(), inode);
+    let mut command = cli(root);
+    let mut child = Command::new(cursor(&second))
+        .envs(command.get_envs().map(|(k, v)| (k, v.unwrap())))
+        .arg("--no-edit")
+        .arg(&vault)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    input.write_all(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_note","arguments":{"vault":"My Vault","filename":"marker.md"}}}
+"#).unwrap();
+    let mut reader = std::io::BufReader::new(child.stdout.take().unwrap());
+    use std::io::BufRead;
+    let mut response = String::new();
+    reader.read_line(&mut response).unwrap();
+    reader.read_line(&mut response).unwrap();
+    drop(input);
+    assert!(child.wait().unwrap().success());
+    assert!(response.contains("project-b-marker"), "{response}");
+    install(root);
+    assert_eq!(binary.metadata().unwrap().ino(), inode);
+    let cleanup = ["uninstall", "--remove-binary", "--force"];
+    assert!(!command.args(cleanup).output().unwrap().status.success());
+    assert!(binary.is_file() && marker.exists());
+    for project in [root, &second] {
+        ok(cli(root)
+            .current_dir(project)
+            .args(["uninstall", "cursor", "--force"])
+            .output()
+            .unwrap());
+    }
+    ok(cli(root).args(cleanup).arg("--dry-run").output().unwrap());
+    assert!(binary.is_file() && marker.exists());
+    let out = cli(root).args(cleanup).output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stderr).contains("other projects"));
+    ok(out);
+    assert!(!binary.exists() && !marker.exists());
+}
