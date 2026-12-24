@@ -230,7 +230,7 @@ jobs:
       - name: Build TypeScript wrapper
         run: |
           cd npm/obsidian-mcp-rs
-          npm install
+          npm ci
           npm run build
 
       - name: Publish platform packages
