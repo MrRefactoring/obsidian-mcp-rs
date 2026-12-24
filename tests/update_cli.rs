@@ -821,7 +821,7 @@ fn windows_installed_lifecycle() {
     assert_eq!(dirs::data_local_dir().unwrap(), local);
     let data = local.join("obsidian-mcp-rs");
     assert!(!data.exists(), "requires an unused runner profile");
-    let exe = data.join("bin/obsidian-mcp-rs.exe");
+    let exe = data.join("bin").join("obsidian-mcp-rs.exe");
     let pending = exe.with_extension("exe.pending");
     let digest = pending.with_extension("pending.sha256");
     let marker = data.join("no-auto-update");
