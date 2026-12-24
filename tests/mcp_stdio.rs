@@ -557,3 +557,53 @@ fn a_refused_handshake_still_keeps_stdout_to_protocol() {
         "the diagnosis did not reach stderr"
     );
 }
+
+#[test]
+fn count_requests_preserve_totals_and_continuation() {
+    let (vault, name) = vault_with_a_note();
+    std::fs::write(vault.path().join("tasks.md"), "- [ ] One\n- [ ] Two\n").unwrap();
+    let mut messages = handshake();
+    for (id, tool, args) in [
+        (
+            3,
+            "search_notes",
+            json!({"vault": name, "query": "there", "limit": 0}),
+        ),
+        (
+            4,
+            "search_notes",
+            json!({"vault": name, "query": "there", "limit": 1}),
+        ),
+        (
+            5,
+            "list_tasks",
+            json!({"vault": name, "status": "todo", "limit": 1}),
+        ),
+        (
+            6,
+            "list_tasks",
+            json!({"vault": name, "status": "todo", "limit": 1, "offset": 1}),
+        ),
+    ] {
+        messages.push(json!({
+            "jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": {"name": tool, "arguments": args}
+        }));
+    }
+    let responses = talk(&["--no-edit"], vault.path(), &messages);
+    let result = |id| &responses[&id]["result"]["structuredContent"];
+    assert_eq!(result(3)["total"], 1);
+    assert_eq!(result(3)["results"], json!([]));
+    assert_eq!(result(3)["truncated"], true);
+    assert_eq!(result(4)["results"][0]["path"], "hello.md");
+    assert_eq!(result(5)["total"], 2);
+    assert_eq!(result(5)["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(result(5)["next_offset"], 1);
+    assert_eq!(result(6)["total"], 2);
+    assert_eq!(result(6)["tasks"].as_array().unwrap().len(), 1);
+    assert_ne!(
+        result(5)["tasks"][0]["reference"],
+        result(6)["tasks"][0]["reference"]
+    );
+    assert_eq!(result(6).get("next_offset"), Some(&Value::Null));
+}
