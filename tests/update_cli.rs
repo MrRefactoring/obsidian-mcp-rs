@@ -350,8 +350,8 @@ fn a_release_still_inside_the_soak_window_is_held_back() {
     let body = replacement_binary();
     let it = install_into_a_temporary_home();
     let before = std::fs::read(&it.exe).unwrap();
-    let published = chrono::Utc::now() - chrono::TimeDelta::try_hours(1).unwrap();
-    let base = feed("v9.9.9", &published.to_rfc3339(), &body);
+    let published = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    let base = feed("v9.9.9", &published.to_string(), &body);
 
     let out = update(&it.exe, Some(&it.home), &base, &[]);
 
@@ -581,8 +581,8 @@ fn configuring_another_client_does_not_switch_auto_update_back_on() {
 fn force_takes_a_release_that_is_still_inside_the_hold() {
     let body = replacement_binary();
     let it = install_into_a_temporary_home();
-    let published = chrono::Utc::now() - chrono::TimeDelta::try_hours(1).unwrap();
-    let base = feed("v9.9.9", &published.to_rfc3339(), &body);
+    let published = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    let base = feed("v9.9.9", &published.to_string(), &body);
 
     let held = update(&it.exe, Some(&it.home), &base, &[]);
     assert!(said(&held).contains("holding until"), "{}", said(&held));

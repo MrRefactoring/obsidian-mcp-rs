@@ -6,7 +6,7 @@ use std::{
     sync::LazyLock,
 };
 
-use chrono::{Days, Months, NaiveDate};
+use jiff::{Span, civil::Date};
 use regex::Regex;
 use serde::Deserialize;
 
@@ -627,7 +627,7 @@ pub(super) fn rewrite_task(
     task: &ParsedTask<'_>,
     changes: &TaskChanges,
     settings: &Settings,
-    today: NaiveDate,
+    today: Date,
 ) -> Result<(String, usize, Option<usize>), VaultError> {
     if let Some(text) = &changes.text {
         validate_text(text)?;
@@ -758,7 +758,7 @@ fn next_occurrence(
     task: &ParsedTask<'_>,
     current: &Metadata<'_>,
     settings: &Settings,
-    today: NaiveDate,
+    today: Date,
     completed: char,
     rule: &str,
 ) -> Result<String, VaultError> {
@@ -785,14 +785,16 @@ fn next_occurrence(
     let base = fields.first().map_or(today, |(_, date)| *date);
     let anchor = if with_completion { today } else { base };
     let unit = parsed.name("unit").unwrap().as_str().to_ascii_lowercase();
-    let next = if unit.starts_with("day") {
-        anchor.checked_add_days(Days::new(u64::from(interval)))
+    let span = if unit.starts_with("day") {
+        Span::new().try_days(interval)
     } else if unit.starts_with("week") {
-        anchor.checked_add_days(Days::new(u64::from(interval) * 7))
+        Span::new().try_weeks(interval)
     } else {
-        anchor.checked_add_months(Months::new(interval))
-    }
-    .ok_or_else(|| invalid("The next task occurrence is outside the supported date range."))?;
+        Span::new().try_months(interval)
+    };
+    let next = span
+        .and_then(|s| anchor.checked_add(s))
+        .map_err(|_| invalid("The next task occurrence is outside the supported date range."))?;
     let mut edits = Vec::new();
     let drop_scheduled = settings.remove_scheduled_date_on_recurrence
         && fields
@@ -802,7 +804,7 @@ fn next_occurrence(
         if field == Field::Scheduled && drop_scheduled {
             edits.push((field, None));
         } else {
-            let shifted = next.checked_add_signed(date - base).ok_or_else(|| {
+            let shifted = next.checked_add(date.duration_since(base)).map_err(|_| {
                 invalid("A date in the next task occurrence is outside the supported range.")
             })?;
             edits.push((field, Some(shifted.to_string())));

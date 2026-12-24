@@ -2645,10 +2645,10 @@ mod tests {
     fn periodic_list_finds_the_notes_that_exist() {
         let (dir, vault) = make_vault();
         let name = vault_name(&dir);
-        let today = chrono::Local::now().date_naive();
-        let yesterday = today.pred_opt().unwrap();
+        let today = periodic::today();
+        let yesterday = today.yesterday().unwrap();
         for date in [today, yesterday] {
-            write_note(&dir, &format!("{}.md", date.format("%Y-%m-%d")), "x");
+            write_note(&dir, &format!("{}.md", date.strftime("%Y-%m-%d")), "x");
         }
         write_note(&dir, "not-a-daily-note.md", "x");
 
@@ -2659,8 +2659,8 @@ mod tests {
         assert_eq!(
             out.notes,
             vec![
-                format!("{}.md", today.format("%Y-%m-%d")),
-                format!("{}.md", yesterday.format("%Y-%m-%d")),
+                format!("{}.md", today.strftime("%Y-%m-%d")),
+                format!("{}.md", yesterday.strftime("%Y-%m-%d")),
             ],
             "most recent first, and nothing that isn't a daily note"
         );

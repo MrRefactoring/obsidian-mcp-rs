@@ -7,8 +7,8 @@ mod version;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, TimeDelta, Utc};
 use console::style;
+use jiff::{SignedDuration, Timestamp};
 use sha2::{Digest, Sha256};
 
 use crate::install::binary;
@@ -19,10 +19,7 @@ pub(crate) use source::{Release, Source};
 pub use target::asset_name;
 pub(crate) use version::Version;
 
-pub(crate) const SOAK: TimeDelta = match TimeDelta::try_hours(48) {
-    Some(d) => d,
-    None => panic!("48 hours is a valid duration"),
-};
+pub(crate) const SOAK: SignedDuration = SignedDuration::from_hours(48);
 
 #[derive(Debug, clap::Args)]
 pub struct UpdateArgs {
@@ -50,16 +47,9 @@ fn matches_published_builds() -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Decision {
     UpToDate,
-    Unreadable {
-        tag: String,
-    },
-    Soaking {
-        to: Version,
-        ready_at: DateTime<Utc>,
-    },
-    Take {
-        to: Version,
-    },
+    Unreadable { tag: String },
+    Soaking { to: Version, ready_at: Timestamp },
+    Take { to: Version },
 }
 
 fn forced(decision: Decision, force: bool) -> Decision {
@@ -69,7 +59,7 @@ fn forced(decision: Decision, force: bool) -> Decision {
     }
 }
 
-pub(crate) fn decide(current: Version, release: &Release, now: DateTime<Utc>) -> Decision {
+pub(crate) fn decide(current: Version, release: &Release, now: Timestamp) -> Decision {
     let Some(to) = Version::parse(&release.tag) else {
         return Decision::Unreadable {
             tag: release.tag.clone(),
@@ -146,7 +136,7 @@ fn check_and_apply() -> Result<Option<Version>> {
         return Ok(None);
     }
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     if !state::due(state::read().as_ref(), now) {
         return Ok(None);
     }
@@ -248,7 +238,7 @@ pub fn run(args: UpdateArgs) -> Result<()> {
     let source = Source::from_env();
     let release = source.latest()?;
 
-    match forced(decide(current, &release, Utc::now()), args.force) {
+    match forced(decide(current, &release, Timestamp::now()), args.force) {
         Decision::UpToDate => {
             if !args.check {
                 let _guard =
@@ -271,7 +261,7 @@ pub fn run(args: UpdateArgs) -> Result<()> {
             println!(
                 "  {} v{to} is out; holding until {} so a bad release can be withdrawn first",
                 style("~").cyan().bold(),
-                style(ready_at.format("%Y-%m-%d %H:%M UTC")).dim()
+                style(ready_at.strftime("%Y-%m-%d %H:%M UTC")).dim()
             );
             println!(
                 "  {}",
@@ -502,10 +492,8 @@ mod tests {
         .unwrap()
     }
 
-    fn at(text: &str) -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339(text)
-            .unwrap()
-            .with_timezone(&Utc)
+    fn at(text: &str) -> Timestamp {
+        text.parse().unwrap()
     }
 
     fn v(s: &str) -> Version {
@@ -599,7 +587,7 @@ mod tests {
 
     #[test]
     fn the_soak_window_is_the_two_days_we_agreed_on() {
-        assert_eq!(SOAK.num_hours(), 48);
+        assert_eq!(SOAK.as_hours(), 48);
     }
 
     #[test]
