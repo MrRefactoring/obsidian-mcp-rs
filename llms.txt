@@ -1,6 +1,6 @@
 # obsidian-mcp-rs
 
-> A Rust Model Context Protocol (MCP) server for Obsidian vaults. AI assistants can read, write, search, and manage notes through stdio.
+> Search local Obsidian vaults, review tasks and preview link and Canvas changes over MCP stdio. Core tools work with Obsidian closed, without a plugin or REST API key.
 
 ## What it does
 
@@ -42,24 +42,26 @@
 
 ## Usage
 
+Start read-only. Confirm the final arguments and client approval, then use list_vaults and read_note to check a fresh code in a test note. Never infer a successful connection from list alone. See https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/clients.md for OpenCode version limits. Automatic update preferences affect every client using the installed copy. Preserve the existing access arguments on reinstall.
+
 Install with npm and Node.js 22 or newer:
 
 ```bash
-npx -y obsidian-mcp-rs install claude-code /path/to/vault
+npx -y obsidian-mcp-rs install claude-code --no-edit /path/to/vault
 ```
 
 Or build with Rust and Cargo. Add the Cargo bin directory to `PATH`:
 
 ```bash
 cargo install --locked obsidian-mcp-rs
-obsidian-mcp-rs install claude-code /path/to/vault
+obsidian-mcp-rs install claude-code --no-edit /path/to/vault
 ```
 
-With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), run `cargo binstall obsidian-mcp-rs` to install a prebuilt binary. Then run `obsidian-mcp-rs install <client> <vault>`.
+With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), run `cargo binstall obsidian-mcp-rs` to install a prebuilt binary. Then run `obsidian-mcp-rs install <client> --no-edit <vault>`.
 
 The `install` command copies the server to a fixed per-user path. It writes that absolute path into the client configuration. Node is not needed to run the installed server. The fixed path lets updates replace the installed binary without changing the configuration.
 
-The installed server checks for releases at most once a day. Automatic updates wait at least 48 hours after a release. To disable automatic updates, run `install <client> <vault> --no-auto-update`.
+The installed server checks for releases at most once a day. Automatic updates wait at least 48 hours after a release. To disable automatic updates, run `install <client> --no-edit <vault> --no-auto-update`.
 
 Run `update` on the installed binary to update it. Add `--force` to bypass the 48-hour wait. The `list` command shows the installed binary path. The `npx obsidian-mcp-rs update` command runs a cached binary. It does not update the installed copy.
 

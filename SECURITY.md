@@ -36,7 +36,20 @@ Report ordinary server bugs through the
 - Auto-update of the installed copy uses GitHub Releases after a 48-hour hold and
   verifies the downloaded binary's checksum and version. The checksum verifies download
   integrity and does not replace a publisher signature. Update controls are described
-  in [README.md](README.md#updating).
+  in [README.md](docs/reference.md#updating).
 - The log file contains diagnostic information, paths, and search queries. The current
   version does not log responses containing note contents; inspect logs from older
   versions before sharing them.
+
+## Before connecting a vault
+
+A local server does not control where a client sends prompts or tool results. Check the
+model provider's data policy. Verify the release SHA-256 against the matching release asset.
+Use a [read-only test](README.md) first. Write-folder rules restrict writes, not reads.
+Default access permits deletion without another prompt. Recover ordinary deletions from
+the vault's `.trash` if still present. Permanent deletion bypasses that folder. Keep backups.
+
+The shared installed copy checks GitHub unless opted out. Reinstalling can replace it
+for every client. In 0.9.0, opting out does not cancel a previously staged replacement.
+The next version discards staged updates on reinstall or opt-out. Explicit manual updates
+remain possible. See [rollback guidance](RELEASING.md#compatibility-gate-for-0x-releases).
