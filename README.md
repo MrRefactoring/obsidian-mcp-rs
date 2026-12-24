@@ -49,6 +49,125 @@ npx -y obsidian-mcp-rs list
 
 [Setup and troubleshooting](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#setup) · [Import](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/import.md) · [Changelog](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/CHANGELOG.md) · [Contributing](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/CONTRIBUTING.md) · [MIT](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/LICENSE)
 
-<a id="ask-your-ai-to-connect-obsidian"></a><a id="setup"></a><a id="cargo"></a><a id="npm"></a><a id="what-install-actually-writes"></a><a id="updating"></a><a id="upgrading-from-a-config-written-before-070"></a><a id="known-issues-that-are-not-ours"></a><a id="features"></a><a id="search"></a><a id="performance"></a><a id="configuration"></a><a id="claude-desktop-claude_desktop_configjson"></a><a id="multiple-vaults"></a><a id="claude-code-mcpjson--claudejson"></a><a id="cursor"></a><a id="openclaw-openclawopenclawjson"></a><a id="read-only-mode---no-edit"></a><a id="limit-writes-to-selected-folders"></a><a id="manual-config-with---no-edit"></a><a id="via-install-wizard"></a><a id="platform-support"></a><a id="import-notes"></a><a id="tool-reference"></a><a id="read_note"></a><a id="create_note"></a><a id="edit_note"></a><a id="delete_note"></a><a id="move_note"></a><a id="create_folder"></a><a id="search_notes"></a><a id="vault_links"></a><a id="note_properties"></a><a id="vault_info"></a><a id="periodic_notes"></a><a id="add_note_tags"></a><a id="remove_note_tags"></a><a id="rename_vault_tag"></a><a id="list_vaults"></a><a id="get_writing_guide"></a><a id="task-tools"></a><a id="canvas-tools"></a><a id="batch_move_notes"></a><a id="development"></a><a id="prerequisites"></a><a id="build-from-source"></a><a id="testing"></a><a id="benchmarks"></a><a id="cross-compilation"></a><a id="environment-variables"></a><a id="troubleshooting"></a><a id="log-file-location"></a><a id="view-logs-and-get-a-bug-report-link"></a><a id="verbose-output-to-stderr"></a><a id="custom-log-file"></a><a id="reporting-a-bug"></a><a id="architecture"></a><a id="contributing"></a><a id="license"></a>
+<details>
+<summary>Reference index</summary>
 
-[Full reference](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md)
+<a id="ask-your-ai-to-connect-obsidian"></a>[INSTALL.md](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/INSTALL.md)
+
+<a id="setup"></a>[Setup](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#setup)
+
+<a id="cargo"></a>[Cargo](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#cargo)
+
+<a id="npm"></a>[npm](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#npm)
+
+<a id="what-install-actually-writes"></a>[What `install` actually writes](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#what-install-actually-writes)
+
+<a id="updating"></a>[Updating](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#updating)
+
+<a id="upgrading-from-a-config-written-before-070"></a>[Upgrading from a config written before 0.7.0](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#upgrading-from-a-config-written-before-070)
+
+<a id="known-issues-that-are-not-ours"></a>[Known issues that are not ours](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#known-issues-that-are-not-ours)
+
+<a id="features"></a>[Features](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#features)
+
+<a id="search"></a>[Search](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#search)
+
+<a id="performance"></a>[Performance](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#performance)
+
+<a id="configuration"></a>[Configuration](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#configuration)
+
+<a id="claude-desktop-claude_desktop_configjson"></a>[Claude Desktop (`claude_desktop_config.json`)](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#claude-desktop-claude_desktop_configjson)
+
+<a id="multiple-vaults"></a>[Multiple vaults](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#multiple-vaults)
+
+<a id="claude-code-mcpjson--claudejson"></a>[Claude Code (`.mcp.json` / `~/.claude.json`)](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#claude-code-mcpjson--claudejson)
+
+<a id="cursor"></a>[Cursor](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#cursor)
+
+<a id="openclaw-openclawopenclawjson"></a>[OpenClaw (`~/.openclaw/openclaw.json`)](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#openclaw-openclawopenclawjson)
+
+<a id="read-only-mode---no-edit"></a>[Read-only mode (`--no-edit`)](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#read-only-mode---no-edit)
+
+<a id="limit-writes-to-selected-folders"></a>[Limit writes to selected folders](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#limit-writes-to-selected-folders)
+
+<a id="manual-config-with---no-edit"></a>[Manual config with `--no-edit`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#manual-config-with---no-edit)
+
+<a id="via-install-wizard"></a>[Via `install` wizard](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#via-install-wizard)
+
+<a id="platform-support"></a>[Platform Support](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#platform-support)
+
+<a id="import-notes"></a>[Import notes](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#import-notes)
+
+<a id="tool-reference"></a>[Tool Reference](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#tool-reference)
+
+<a id="read_note"></a>[`read_note`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#read_note)
+
+<a id="create_note"></a>[`create_note`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#create_note)
+
+<a id="edit_note"></a>[`edit_note`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#edit_note)
+
+<a id="delete_note"></a>[`delete_note`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#delete_note)
+
+<a id="move_note"></a>[`move_note`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#move_note)
+
+<a id="create_folder"></a>[`create_folder`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#create_folder)
+
+<a id="search_notes"></a>[`search_notes`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#search_notes)
+
+<a id="vault_links"></a>[`vault_links`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#vault_links)
+
+<a id="note_properties"></a>[`note_properties`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#note_properties)
+
+<a id="vault_info"></a>[`vault_info`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#vault_info)
+
+<a id="periodic_notes"></a>[`periodic_notes`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#periodic_notes)
+
+<a id="add_note_tags"></a>[`add_note_tags`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#add_note_tags)
+
+<a id="remove_note_tags"></a>[`remove_note_tags`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#remove_note_tags)
+
+<a id="rename_vault_tag"></a>[`rename_vault_tag`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#rename_vault_tag)
+
+<a id="list_vaults"></a>[`list_vaults`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#list_vaults)
+
+<a id="get_writing_guide"></a>[`get_writing_guide`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#get_writing_guide)
+
+<a id="task-tools"></a>[Task tools](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#task-tools)
+
+<a id="canvas-tools"></a>[Canvas tools](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#canvas-tools)
+
+<a id="batch_move_notes"></a>[`batch_move_notes`](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#batch_move_notes)
+
+<a id="development"></a>[Development](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#development)
+
+<a id="prerequisites"></a>[Prerequisites](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#prerequisites)
+
+<a id="build-from-source"></a>[Build from source](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#build-from-source)
+
+<a id="testing"></a>[Testing](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#testing)
+
+<a id="benchmarks"></a>[Benchmarks](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#benchmarks)
+
+<a id="cross-compilation"></a>[Cross-compilation](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#cross-compilation)
+
+<a id="environment-variables"></a>[Environment variables](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#environment-variables)
+
+<a id="troubleshooting"></a>[Troubleshooting](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#troubleshooting)
+
+<a id="log-file-location"></a>[Log file location](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#log-file-location)
+
+<a id="view-logs-and-get-a-bug-report-link"></a>[View logs and get a bug-report link](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#view-logs-and-get-a-bug-report-link)
+
+<a id="verbose-output-to-stderr"></a>[Verbose output to stderr](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#verbose-output-to-stderr)
+
+<a id="custom-log-file"></a>[Custom log file](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#custom-log-file)
+
+<a id="reporting-a-bug"></a>[Reporting a bug](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#reporting-a-bug)
+
+<a id="architecture"></a>[Architecture](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#architecture)
+
+<a id="contributing"></a>[Contributing](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#contributing)
+
+<a id="license"></a>[License](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/reference.md#license)
+
+</details>

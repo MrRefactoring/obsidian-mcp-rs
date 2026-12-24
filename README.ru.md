@@ -49,6 +49,125 @@ npx -y obsidian-mcp-rs list
 
 [Установка и диагностика](docs/reference.ru.md#установка) · [Импорт](docs/import.md) · [Изменения](CHANGELOG.md) · [Разработка](CONTRIBUTING.md) · [MIT](LICENSE)
 
-<a id="попросите-ai-подключить-obsidian"></a><a id="установка"></a><a id="cargo"></a><a id="npm"></a><a id="что-именно-записывает-install"></a><a id="обновление"></a><a id="обновление-конфига-созданного-до-070"></a><a id="известные-проблемы-которые-не-на-нашей-стороне"></a><a id="возможности"></a><a id="поиск"></a><a id="производительность"></a><a id="настройка"></a><a id="claude-desktop-claude_desktop_configjson"></a><a id="несколько-vault"></a><a id="claude-code-mcpjson--claudejson"></a><a id="cursor"></a><a id="openclaw-openclawopenclawjson"></a><a id="режим-только-для-чтения---no-edit"></a><a id="запись-только-в-выбранные-папки"></a><a id="ручная-настройка-с---no-edit"></a><a id="через-мастер-install"></a><a id="поддерживаемые-платформы"></a><a id="импорт-заметок"></a><a id="справочник-инструментов"></a><a id="read_note"></a><a id="create_note"></a><a id="edit_note"></a><a id="delete_note"></a><a id="move_note"></a><a id="create_folder"></a><a id="search_notes"></a><a id="vault_links"></a><a id="note_properties"></a><a id="vault_info"></a><a id="periodic_notes"></a><a id="add_note_tags"></a><a id="remove_note_tags"></a><a id="rename_vault_tag"></a><a id="list_vaults"></a><a id="get_writing_guide"></a><a id="задачи"></a><a id="canvas"></a><a id="batch_move_notes"></a><a id="разработка"></a><a id="требования"></a><a id="сборка-из-исходников"></a><a id="тестирование"></a><a id="бенчмарки"></a><a id="кросс-компиляция"></a><a id="переменные-окружения"></a><a id="диагностика"></a><a id="расположение-лог-файла"></a><a id="просмотр-логов-и-ссылка-на-баг-репорт"></a><a id="подробный-вывод-в-stderr"></a><a id="пользовательский-лог-файл"></a><a id="как-сообщить-об-ошибке"></a><a id="архитектура"></a><a id="участие-в-разработке"></a><a id="лицензия"></a>
+<details>
+<summary>Разделы справочника</summary>
 
-[Справочник](docs/reference.ru.md)
+<a id="попросите-ai-подключить-obsidian"></a>[INSTALL.md](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/INSTALL.md)
+
+<a id="установка"></a>[Установка](docs/reference.ru.md#установка)
+
+<a id="cargo"></a>[Cargo](docs/reference.ru.md#cargo)
+
+<a id="npm"></a>[npm](docs/reference.ru.md#npm)
+
+<a id="что-именно-записывает-install"></a>[Что именно записывает `install`](docs/reference.ru.md#что-именно-записывает-install)
+
+<a id="обновление"></a>[Обновление](docs/reference.ru.md#обновление)
+
+<a id="обновление-конфига-созданного-до-070"></a>[Обновление конфига, созданного до 0.7.0](docs/reference.ru.md#обновление-конфига-созданного-до-070)
+
+<a id="известные-проблемы-которые-не-на-нашей-стороне"></a>[Известные проблемы, которые не на нашей стороне](docs/reference.ru.md#известные-проблемы-которые-не-на-нашей-стороне)
+
+<a id="возможности"></a>[Возможности](docs/reference.ru.md#возможности)
+
+<a id="поиск"></a>[Поиск](docs/reference.ru.md#поиск)
+
+<a id="производительность"></a>[Производительность](docs/reference.ru.md#производительность)
+
+<a id="настройка"></a>[Настройка](docs/reference.ru.md#настройка)
+
+<a id="claude-desktop-claude_desktop_configjson"></a>[Claude Desktop (`claude_desktop_config.json`)](docs/reference.ru.md#claude-desktop-claude_desktop_configjson)
+
+<a id="несколько-vault"></a>[Несколько vault](docs/reference.ru.md#несколько-vault)
+
+<a id="claude-code-mcpjson--claudejson"></a>[Claude Code (`.mcp.json` / `~/.claude.json`)](docs/reference.ru.md#claude-code-mcpjson--claudejson)
+
+<a id="cursor"></a>[Cursor](docs/reference.ru.md#cursor)
+
+<a id="openclaw-openclawopenclawjson"></a>[OpenClaw (`~/.openclaw/openclaw.json`)](docs/reference.ru.md#openclaw-openclawopenclawjson)
+
+<a id="режим-только-для-чтения---no-edit"></a>[Режим только для чтения (`--no-edit`)](docs/reference.ru.md#режим-только-для-чтения---no-edit)
+
+<a id="запись-только-в-выбранные-папки"></a>[Запись только в выбранные папки](docs/reference.ru.md#запись-только-в-выбранные-папки)
+
+<a id="ручная-настройка-с---no-edit"></a>[Ручная настройка с `--no-edit`](docs/reference.ru.md#ручная-настройка-с---no-edit)
+
+<a id="через-мастер-install"></a>[Через мастер `install`](docs/reference.ru.md#через-мастер-install)
+
+<a id="поддерживаемые-платформы"></a>[Поддерживаемые платформы](docs/reference.ru.md#поддерживаемые-платформы)
+
+<a id="импорт-заметок"></a>[Импорт заметок](docs/reference.ru.md#импорт-заметок)
+
+<a id="справочник-инструментов"></a>[Справочник инструментов](docs/reference.ru.md#справочник-инструментов)
+
+<a id="read_note"></a>[`read_note`](docs/reference.ru.md#read_note)
+
+<a id="create_note"></a>[`create_note`](docs/reference.ru.md#create_note)
+
+<a id="edit_note"></a>[`edit_note`](docs/reference.ru.md#edit_note)
+
+<a id="delete_note"></a>[`delete_note`](docs/reference.ru.md#delete_note)
+
+<a id="move_note"></a>[`move_note`](docs/reference.ru.md#move_note)
+
+<a id="create_folder"></a>[`create_folder`](docs/reference.ru.md#create_folder)
+
+<a id="search_notes"></a>[`search_notes`](docs/reference.ru.md#search_notes)
+
+<a id="vault_links"></a>[`vault_links`](docs/reference.ru.md#vault_links)
+
+<a id="note_properties"></a>[`note_properties`](docs/reference.ru.md#note_properties)
+
+<a id="vault_info"></a>[`vault_info`](docs/reference.ru.md#vault_info)
+
+<a id="periodic_notes"></a>[`periodic_notes`](docs/reference.ru.md#periodic_notes)
+
+<a id="add_note_tags"></a>[`add_note_tags`](docs/reference.ru.md#add_note_tags)
+
+<a id="remove_note_tags"></a>[`remove_note_tags`](docs/reference.ru.md#remove_note_tags)
+
+<a id="rename_vault_tag"></a>[`rename_vault_tag`](docs/reference.ru.md#rename_vault_tag)
+
+<a id="list_vaults"></a>[`list_vaults`](docs/reference.ru.md#list_vaults)
+
+<a id="get_writing_guide"></a>[`get_writing_guide`](docs/reference.ru.md#get_writing_guide)
+
+<a id="задачи"></a>[Задачи](docs/reference.ru.md#задачи)
+
+<a id="canvas"></a>[Canvas](docs/reference.ru.md#canvas)
+
+<a id="batch_move_notes"></a>[`batch_move_notes`](docs/reference.ru.md#batch_move_notes)
+
+<a id="разработка"></a>[Разработка](docs/reference.ru.md#разработка)
+
+<a id="требования"></a>[Требования](docs/reference.ru.md#требования)
+
+<a id="сборка-из-исходников"></a>[Сборка из исходников](docs/reference.ru.md#сборка-из-исходников)
+
+<a id="тестирование"></a>[Тестирование](docs/reference.ru.md#тестирование)
+
+<a id="бенчмарки"></a>[Бенчмарки](docs/reference.ru.md#бенчмарки)
+
+<a id="кросс-компиляция"></a>[Кросс-компиляция](docs/reference.ru.md#кросс-компиляция)
+
+<a id="переменные-окружения"></a>[Переменные окружения](docs/reference.ru.md#переменные-окружения)
+
+<a id="диагностика"></a>[Диагностика](docs/reference.ru.md#диагностика)
+
+<a id="расположение-лог-файла"></a>[Расположение лог-файла](docs/reference.ru.md#расположение-лог-файла)
+
+<a id="просмотр-логов-и-ссылка-на-баг-репорт"></a>[Просмотр логов и ссылка на баг-репорт](docs/reference.ru.md#просмотр-логов-и-ссылка-на-баг-репорт)
+
+<a id="подробный-вывод-в-stderr"></a>[Подробный вывод в stderr](docs/reference.ru.md#подробный-вывод-в-stderr)
+
+<a id="пользовательский-лог-файл"></a>[Пользовательский лог-файл](docs/reference.ru.md#пользовательский-лог-файл)
+
+<a id="как-сообщить-об-ошибке"></a>[Как сообщить об ошибке](docs/reference.ru.md#как-сообщить-об-ошибке)
+
+<a id="архитектура"></a>[Архитектура](docs/reference.ru.md#архитектура)
+
+<a id="участие-в-разработке"></a>[Участие в разработке](docs/reference.ru.md#участие-в-разработке)
+
+<a id="лицензия"></a>[Лицензия](docs/reference.ru.md#лицензия)
+
+</details>
