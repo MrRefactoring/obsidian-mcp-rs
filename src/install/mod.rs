@@ -345,6 +345,34 @@ fn command_label(command: &str) -> String {
         .map_or_else(|| command.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
+fn configured_access(target: &InstallTarget) -> String {
+    let scope = if target.is_local { "project" } else { "user" };
+    let launch = match writer::read_launch(&target.config_path, &target.format) {
+        Ok(launch) => launch,
+        Err(error) => return format!("{scope}, access unknown — {error}"),
+    };
+    let mut args = launch.args.as_slice();
+    let mut access = "read/write";
+    if let [flag, rest @ ..] = args
+        && flag == "--no-edit"
+    {
+        args = rest;
+        access = "read-only";
+    }
+    while let [flag, rule, rest @ ..] = args
+        && flag == "--write-folder"
+        && rule.contains('=')
+        && access != "read-only"
+    {
+        args = rest;
+        access = "folder-limited writes";
+    }
+    if args.is_empty() || args.iter().any(|arg| !Path::new(arg).is_absolute()) {
+        access = "access unknown — check server arguments";
+    }
+    format!("{scope}, {access}")
+}
+
 pub fn run_list() -> Result<()> {
     let targets = all_targets();
     println!();
@@ -366,8 +394,12 @@ pub fn run_list() -> Result<()> {
             {
                 (
                     style("✓").green().bold().to_string(),
-                    style("installed").green().to_string(),
-                    display_path(&t.config_path),
+                    style("configured").green().to_string(),
+                    format!(
+                        "{} ({})",
+                        display_path(&t.config_path),
+                        configured_access(t)
+                    ),
                 )
             }
             // The key is there, so `install` leaves it alone unless it is given
@@ -378,7 +410,7 @@ pub fn run_list() -> Result<()> {
                 style("!").yellow().bold().to_string(),
                 style("outdated ").yellow().to_string(),
                 format!(
-                    "{} — {}; re-run `install --force`",
+                    "{} — {}; review the entry before `install --force`",
                     display_path(&t.config_path),
                     match command.as_deref() {
                         Some(cmd) =>
@@ -420,6 +452,9 @@ pub fn run_list() -> Result<()> {
         );
     }
     println!();
+    println!(
+        "Configuration only. Check client approval and connection, refresh tools, then call list_vaults and read_note on a test note."
+    );
     report_installed_binary();
     Ok(())
 }

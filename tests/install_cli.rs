@@ -247,3 +247,26 @@ fn removing_one_project_keeps_the_other_running_and_reuses_the_copy() {
     ok(out);
     assert!(!binary.exists() && !marker.exists());
 }
+
+#[test]
+fn list_distinguishes_configuration_from_access_and_connection() {
+    let dir = home();
+    let root = dir.path();
+    ok(cli(root)
+        .args(["install", "opencode", "--no-edit", "My Vault"])
+        .output()
+        .unwrap());
+    let list = || ok(cli(root).arg("list").output().unwrap());
+    let text = list();
+    assert!(text.contains("configured") && text.contains("project, read-only"));
+    assert!(text.contains("Configuration only"));
+    let file = root.join("opencode.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    json["mcp"]["obsidian"]["enabled"] = false.into();
+    fs::write(&file, json.to_string()).unwrap();
+    assert!(list().contains("disabled"));
+    json["mcp"]["obsidian"]["enabled"] = true.into();
+    json["mcp"]["obsidian"]["command"][1] = "--invalid".into();
+    fs::write(&file, json.to_string()).unwrap();
+    assert!(list().contains("access unknown"));
+}
