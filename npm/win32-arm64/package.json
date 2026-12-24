@@ -1,7 +1,7 @@
 {
   "name": "@obsidian-mcp-rs/win32-arm64",
   "version": "0.9.0",
-  "description": "Windows ARM64 binary for obsidian-mcp-rs",
+  "description": "Windows ARM64 binary for obsidian-mcp-rs. Install obsidian-mcp-rs instead of this platform package.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/MrRefactoring/obsidian-mcp-rs.git"

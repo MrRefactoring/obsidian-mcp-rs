@@ -1,7 +1,7 @@
 {
   "name": "obsidian-mcp-rs",
   "version": "0.9.0",
-  "description": "Rust MCP server for Obsidian vaults — read, write, search notes via Model Context Protocol. Works with Claude, Cursor, and any MCP client.",
+  "description": "Local Obsidian MCP server for Claude, Codex and Cursor. Search vaults, review tasks and preview wikilink and Canvas changes without a plugin.",
   "keywords": [
     "obsidian",
     "mcp",
@@ -22,7 +22,10 @@
     "cross-platform",
     "stdio",
     "npx",
-    "obsidian-plugin"
+    "codex",
+    "wikilinks",
+    "read-only",
+    "obsidian-mcp"
   ],
   "homepage": "https://github.com/MrRefactoring/obsidian-mcp-rs",
   "bugs": {

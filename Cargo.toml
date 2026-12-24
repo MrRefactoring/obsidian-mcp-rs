@@ -4,12 +4,12 @@ version = "0.9.0"
 edition = "2024"
 rust-version = "1.89"
 authors = ["Vladislav Tupikin"]
-description = "A fast, Rust-based MCP server for Obsidian vaults"
+description = "Local Obsidian MCP server for searching vaults, reviewing tasks and previewing wikilink and Canvas changes"
 license = "MIT"
 repository = "https://github.com/MrRefactoring/obsidian-mcp-rs"
 homepage = "https://github.com/MrRefactoring/obsidian-mcp-rs"
 readme = "README.md"
-keywords = ["obsidian", "mcp", "notes", "vault", "ai"]
+keywords = ["obsidian", "mcp", "notes", "vault", "wikilinks"]
 categories = ["command-line-utilities", "filesystem"]
 exclude = ["/npm", "/assets", "/scripts", "/.github"]
 
