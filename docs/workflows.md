@@ -85,3 +85,44 @@ For a separate editing experiment, make fresh copies and replace `--no-edit` wit
 arguments `--write-folder` and `Demo=Inbox`. Only Demo/Inbox is writable. Both vaults
 are readable. Read Inbox/Scratch.md, request a single addition under Draft with the returned
 revision and inspect the diff. Never use your personal notes for the experiment.
+
+## Request only the details you need
+
+Use these examples with the original Demo files. Each example uses read-only access.
+Choose the page size for the task. For a review of many results, request a larger page.
+
+### Count files
+
+Call `search_notes` with these arguments.
+
+```json
+{"vault":"Demo","query":"budget","searchType":"filename","limit":0}
+```
+
+Read `total` for the file count. The server counts one file and returns no rows.
+To see the matching paths, repeat the query with a positive `limit`.
+If `truncated` is true, more files remain. Increase `offset` by the number of files you received.
+
+### Count tasks
+
+Call `list_tasks` with these arguments.
+
+```json
+{"vault":"Demo","status":"todo","limit":1}
+```
+
+The smallest valid page contains one task. The server returns one task and reports a total of two.
+To read the next page, pass `next_offset` as `offset`. Stop when `next_offset` is null.
+
+### Read a section
+
+Use a normal read for a short note. If you know the line number, request the lines directly.
+For a long note with an unknown section location, use the outline first.
+
+1. Call `read_note` with `{"vault":"Demo","filename":"Budget.md","view":"outline"}`.
+2. Find the Plan heading at line 4.
+3. Call `read_note` with `{"vault":"Demo","filename":"Budget.md","offset":4,"limit":2}`.
+
+The two lines include the heading and the approved amount. A line limit cannot bound the size of one long line.
+Reuse the lines if the note did not change. Keep the revision for an edit. If the note changes, read the current text before you retry.
+Always check every affected path and blocker before you approve a move.
