@@ -33,7 +33,7 @@ Check the tool history for each prompt.
 
 ## Captured preview
 
-Selected fields from the published 0.9.0 stdio response, 2026-12-24.
+The published versions 0.9.0 and 0.10.0 returned these fields over stdio on 24 December 2026.
 
 ```json
 {
@@ -69,6 +69,30 @@ Selected fields from the published 0.9.0 stdio response, 2026-12-24.
 Two sessions with different verification codes produced the same three planned changes.
 All seven file paths and SHA-256 digests stayed unchanged. A filesystem client can inspect
 Markdown and JSON manually. Compare whether it finds both references before a move.
+
+## Check the vault path before the first read
+
+A client can show 12 tools even if the vault directory does not exist.
+[VS Code 1.151.1 can start the server after you cancel the input](https://github.com/microsoft/vscode/issues/354946).
+An empty input in add-mcp 2.8.0 can leave a placeholder in the configuration.
+
+1. Stop the server if you cancel the prompt or leave it empty.
+2. Open the MCP configuration in your client.
+3. Check the package version and the literal `--no-edit` flag. Some clients omit the version.
+4. Replace any unresolved path with the absolute path to the sample directory. Keep the path in one argument.
+5. Restart the server.
+6. Call `list_vaults`. Stop if the directory differs from your copy or the result shows `MISSING`.
+7. Call `read_note` on Start.md. Check the code against your copy.
+
+For direct npm execution with Node.js 22 or later, use this stdio configuration.
+Replace both paths before you start the server.
+
+```json
+{
+  "command": "npx",
+  "args": ["-y", "obsidian-mcp-rs@0.10.0", "--no-edit", "/absolute/path/Demo", "/absolute/path/Reference"]
+}
+```
 
 ## Weekly review
 
