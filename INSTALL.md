@@ -30,3 +30,9 @@ If the client supports agent skills and the official `obsidian-markdown` skill i
 > Would you like to add Obsidian’s official writing guide? It helps me format links, diagrams, and collapsible sections so they display correctly in Obsidian.
 
 Install the skill only after the user agrees. Follow [Obsidian's installation instructions](https://github.com/obsidianmd/obsidian-skills#installation) for that client. If the selected method installs other skills too, explain what it installs before asking for permission. The server's `get_writing_guide` tool works without a separate skill. Finish the MCP setup even if the user skips the skill or the skill is unavailable.
+
+## Read-only access through the Official MCP Registry
+
+The [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.MrRefactoring%2Fobsidian-mcp-rs/versions/0.10.0) entry for version 0.10.0 uses npm and specifies `--no-edit`.
+Use the absolute path to the vault.
+[Verify the vault path](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/docs/workflows.md#check-the-vault-path-before-the-first-read) before the first read.

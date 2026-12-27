@@ -2,7 +2,7 @@
 
 # obsidian-mcp-rs
 
-[Русский](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/README.ru.md) · [Releases](https://github.com/MrRefactoring/obsidian-mcp-rs/releases) · [npm](https://www.npmjs.com/package/obsidian-mcp-rs) · [crates.io](https://crates.io/crates/obsidian-mcp-rs)
+[Русский](https://github.com/MrRefactoring/obsidian-mcp-rs/blob/master/README.ru.md) · [Releases](https://github.com/MrRefactoring/obsidian-mcp-rs/releases) · [npm](https://www.npmjs.com/package/obsidian-mcp-rs) · [crates.io](https://crates.io/crates/obsidian-mcp-rs) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.MrRefactoring%2Fobsidian-mcp-rs/versions/0.10.0)
 
 **Search local Obsidian vaults, review tasks and preview what a note move would change.**
 A filesystem tool can move a file. This Obsidian MCP server also plans the updates to wikilinks and Canvas cards before you commit to the move.

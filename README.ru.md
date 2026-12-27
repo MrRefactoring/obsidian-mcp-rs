@@ -2,7 +2,7 @@
 
 # obsidian-mcp-rs
 
-[English](README.md) · [Релизы](https://github.com/MrRefactoring/obsidian-mcp-rs/releases) · [npm](https://www.npmjs.com/package/obsidian-mcp-rs) · [crates.io](https://crates.io/crates/obsidian-mcp-rs)
+[English](README.md) · [Релизы](https://github.com/MrRefactoring/obsidian-mcp-rs/releases) · [npm](https://www.npmjs.com/package/obsidian-mcp-rs) · [crates.io](https://crates.io/crates/obsidian-mcp-rs) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.MrRefactoring%2Fobsidian-mcp-rs/versions/0.10.0)
 
 **Ищите заметки в локальных хранилищах Obsidian, проверяйте задачи и заранее узнавайте последствия переноса заметки.**
 Файловый инструмент может переместить файл. Этот MCP-сервер также показывает, какие вики-ссылки и карточки Canvas нужно обновить.
