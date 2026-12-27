@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preview a note move · obsidian-mcp-rs 0.10.0</title>
+<style>
+  body { background: #151323; color: #faf9ff; font: 1.1rem/1.5 system-ui; max-width: 46rem; margin: 6vw auto; padding: 1rem }
+  h1 { color: #c6a9ff; font-size: 1.6rem }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 2; font-size: 1rem }
+  button { padding: .7rem 1rem; border-radius: .5rem; border: 0; background: #d3bcff; color: #151323; font-weight: bold }
+</style>
+<h1>Preview a note move</h1>
+<p>This replay shows selected results from a recorded MCP session with obsidian-mcp-rs 0.10.0.
+The test used the sample Demo vault and compared file hashes after the preview.</p>
+<p>The replay runs offline. It has no connection to a client or vault.
+The pauses give you time to read each line.</p>
+<button hidden>Replay</button>
+<pre>Read-only mode  •  12 tools
+Index.md      [[Budget#Plan|Costs]]
+Board.canvas  Budget.md
+batch_move_notes   Budget.md → Archive/Forecast.md
+planned   move                 Demo/Budget.md
+planned   update_note_links    Demo/Index.md
+planned   update_canvas        Demo/Board.canvas
+applied: false     blockers: []     unchanged files: 6</pre>
+<script>
+  const button = document.querySelector("button");
+  const output = document.querySelector("pre");
+  const rows = output.textContent.split("\n");
+  button.hidden = false;
+  button.onclick = async () => {
+    button.disabled = true;
+    output.textContent = rows[0];
+    for (const row of rows.slice(1)) {
+      await new Promise(resolve => setTimeout(resolve, 1700));
+      output.textContent += "\n" + row;
+    }
+    button.disabled = false;
+  };
+</script>
+</html>
