@@ -31,6 +31,16 @@ Check the tool history for each prompt.
 {"moves":[{"sourceVault":"Demo","sourcePath":"Budget.md","destinationVault":"Demo","destinationPath":"Archive/Forecast.md"}]}
 ```
 
+## Replay the sample move
+
+[Download the replay](move-preview.html) with the **Download raw file** button on GitHub.
+Open the file in a browser. Select **Replay** to see each step.
+The page shows recorded results from version 0.10.0. It does not connect to your vault.
+
+The preview shows the move, the link in Index.md and the file card in Board.canvas.
+All six files in the Demo vault kept the same hashes.
+The next section shows the plan as text.
+
 ## Captured preview
 
 The published versions 0.9.0 and 0.10.0 returned these fields over stdio on 24 December 2026.
